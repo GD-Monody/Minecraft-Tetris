@@ -48,6 +48,9 @@ namespace MinecraftTetris
         /// 只影响这一次，正常启动照旧。
         /// </summary>
         static bool _skipTitleIntroOnce;
+
+        /// <summary>开屏动画正在播。这期间 HUD/相机/音乐都按「在标题页」处理。</summary>
+        bool _splashActive;
         bool _structureDemo;
         // -resizetest：自动把窗口来回改大小，验证缩放冻结链路（日志里看 [resize] 冻住/恢复）
         bool _resizeTest;
@@ -271,6 +274,23 @@ namespace MinecraftTetris
                 // 设置入口在标题页上。
                 _skipTitleIntroOnce = false;
                 _title.SkipIntro();
+            }
+            else if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nosplash") < 0)
+            {
+                // 开屏：Unity 那个黑底 logo 免费版去不掉，能做的只有让它之后
+                // 立刻接一段我们自己的品牌动画。开屏期间标题页先藏着，
+                // 结束后再 Show(true) —— 那时 _t 会归零，标题的砸落动画从头播。
+                _title.Show(false);
+                // 开屏期间要让 Update 走「在标题页」那条分支：HUD 藏起来、
+                // 3D 场地不渲染（否则分数面板和场地会从开屏底下透出来）。
+                _splashActive = true;
+                SplashOverlay splash = gameObject.AddComponent<SplashOverlay>();
+                splash.OnDone = delegate
+                {
+                    _splashActive = false;
+                    if (_title != null)
+                        _title.Show(true);
+                };
             }
             // 新手教程：第一次进来先问「小白还是达人」，然后带一遍流程。
             // 必须等 _title 建好才挂 —— 它要读标题页的按钮矩形和当前页。
@@ -629,6 +649,21 @@ namespace MinecraftTetris
             // 不把它关掉的话，转完建造台回到游戏，场地的视角也跟着被转走了。
             if (_rig != null)
                 _rig.enabled = !(_title != null && _title.Visible && _title.WorkshopOpen);
+
+            if (_splashActive)
+            {
+                SetHudHidden(true);
+                if (_view != null)
+                    _view.HideGhost();
+                if (_mainCam != null)
+                    _mainCam.cullingMask = 0;
+                if (_music != null)
+                {
+                    _music.SetPaused(false);
+                    _music.SetMenuMode(true);
+                }
+                return;
+            }
 
             if (_title != null && _title.Visible)
             {
