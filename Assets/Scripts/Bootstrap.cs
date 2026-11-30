@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace MinecraftTetris
 {
@@ -444,6 +444,10 @@ namespace MinecraftTetris
             if (System.Array.IndexOf(btArgv, "-cellrottest") >= 0)
                 RunCellRotTest();
 
+            // -cleartest：铺一行混色方块立刻消掉，看碎块粒子的材质
+            if (System.Array.IndexOf(btArgv, "-cleartest") >= 0)
+                RunClearTest();
+
             // -fluidtest water|lava：在半空放一汪水/岩浆，看它流下来再漫开
             int ftAt = System.Array.IndexOf(btArgv, "-fluidtest");
             if (ftAt >= 0 && ftAt + 1 < btArgv.Length)
@@ -465,6 +469,7 @@ namespace MinecraftTetris
                 "-sandtest", "-reacttest", "-tnttest", "-leaftest", "-bedrocktest", "-structuretest",
                 "-blocktest", "-fluidtest", "-yawtest", "-pitchtest", "-glasstest", "-glassdroptest",
                 "-melttest", "-golemtest", "-golempose", "-firetest", "-spongetest", "-cellrottest",
+                "-cleartest",
             };
             for (int i = 0; i < sceneTests.Length; i++)
             {
@@ -2827,13 +2832,61 @@ namespace MinecraftTetris
                 _view.RefreshAll();
             }
 
-            for (int i = 0; i < rows.Count; i++)
+            EmitClearParticles();
+        }
+
+        /// <summary>
+        /// 消掉的每一格按自己的材质炸一小撮碎块。
+        ///
+        /// 原来整行只取第一块的材质：一行混着玻璃、木头、树叶，炸出来全是同一种碎块，
+        /// 看着像「整排被换成了同一种砖」。材质用的是每一格自己的贴图 ——
+        /// MC 原版的破坏粒子也是这么做的（取方块自己的贴图，没有单独的每方块粒子素材），
+        /// 所以这里图集里每种方块都天然「有对应的碎块」。
+        /// </summary>
+        void EmitClearParticles()
+        {
+            if (_particles == null || _loop == null || _loop.Grid == null)
+                return;
+
+            System.Collections.Generic.List<Grid.ClearedCell> cells = _loop.Grid.LastCleared;
+            for (int i = 0; i < cells.Count; i++)
             {
-                int blockId = blocks[i];
-                for (int x = 0; x < SizeX; x++)
-                    for (int z = 0; z < SizeZ; z++)
-                        _particles.EmitCell(x, rows[i], z, blockId);
+                Grid.ClearedCell c = cells[i];
+                if (c.BlockId <= 0)
+                    continue;
+                _particles.EmitCell(c.X, c.Y, c.Z, c.BlockId, 4);
             }
+        }
+
+        /// <summary>
+        /// 调试用（-cleartest）：把底层铺成一行混色再立刻消掉，看碎块材质对不对。
+        /// 走的是 Grid.ClearFullRows + EmitClearParticles，和真实消行同一段代码。
+        /// </summary>
+        void RunClearTest()
+        {
+            if (_loop == null || _view == null)
+                return;
+
+            _loop.Restart();
+            Grid grid = _loop.Grid;
+            int[] palette =
+            {
+                BlockCatalog.IdOf("stone"), BlockCatalog.IdOf("oak_planks"),
+                BlockCatalog.IdOf("glass"), BlockCatalog.IdOf("oak_leaves"),
+                BlockCatalog.IdOf("sand"), BlockCatalog.IdOf("carved_pumpkin"),
+            };
+            for (int i = 0; i < palette.Length; i++)
+                if (palette[i] <= 0)
+                    palette[i] = 1;
+
+            for (int x = 0; x < grid.SizeX; x++)
+                for (int z = 0; z < grid.SizeZ; z++)
+                    grid.Set(x, 0, z, palette[(x + z) % palette.Length]);
+
+            grid.ClearFullRows();
+            _view.RefreshAll();
+            EmitClearParticles();
+            Debug.Log("[cleartest] 清掉 " + grid.LastCleared.Count + " 格，碎块已按各自材质放出");
         }
 
         void SetupScene()

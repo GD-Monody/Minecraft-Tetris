@@ -43,7 +43,9 @@ namespace MinecraftTetris
             for (int i = 0; i < count; i++)
             {
                 GameObject go = Rent();
-                float s = Random.Range(0.10f, 0.22f);
+                // 碎块尺寸：0.12~0.26 是一个方块边长的八分之一到四分之一。
+                // 再小就看不见了（消行是高频事件，玩家不会盯着看），再大就不像「碎」的
+                float s = Random.Range(0.12f, 0.26f);
                 go.transform.position = new Vector3(
                     x + Random.Range(0.1f, 0.9f),
                     y + Random.Range(0.1f, 0.9f),
@@ -65,7 +67,7 @@ namespace MinecraftTetris
                         Random.Range(-500f, 500f),
                         Random.Range(-500f, 500f),
                         Random.Range(-500f, 500f)),
-                    MaxLife = Random.Range(0.6f, 1.1f),
+                    MaxLife = Random.Range(0.65f, 1.15f),
                 };
                 p.Life = p.MaxLife;
                 _live.Add(p);

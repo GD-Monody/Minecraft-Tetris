@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 using MinecraftTetris;
 using UnityEditor;
@@ -1339,6 +1339,18 @@ namespace MinecraftTetris.EditorTools
             gBed.Set(4, 1, 0, stoneId);
             gBed.Set(4, 2, 0, stoneId);
             gBed.Set(4, 3, 0, stoneId);
+
+            // 消行碎块：网格清除的当下要把每格材质记下来（视图层按各自材质炸）
+            var gClear = new Grid(5, 4, 1);
+            for (int x = 0; x < 5; x++)
+                gClear.Set(x, 0, 0, x + 1);
+            int clearedRows = gClear.ClearFullRows();
+            Check("消一行记下了 5 格", clearedRows == 1 && gClear.LastCleared.Count == 5);
+            bool clearIdsOk = true;
+            for (int i = 0; i < gClear.LastCleared.Count; i++)
+                if (gClear.LastCleared[i].BlockId != i + 1)
+                    clearIdsOk = false;
+            Check("碎块用的材质和格子里的一致", clearIdsOk);
 
             Check("底层填满时判为可消行", gBed.IsRowFullPublic(0, 0));
             Check("底层确实消掉了一行", gBed.ClearFullRows() == 1);
