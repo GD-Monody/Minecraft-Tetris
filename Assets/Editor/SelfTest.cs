@@ -911,21 +911,6 @@ namespace MinecraftTetris.EditorTools
             }
             Check("抽 3000 块能同时抽到雪块和冰", sawSnow && sawIce);
 
-            // 南瓜头：2026-11-30 补回方块表之后，傀儡系统重新启用。
-            // 南瓜头必须单独定期发 —— 埋在七十多分之一的普通池里，一套摆法永远凑不齐。
-            int pumpkinPool = BlockCatalog.CarvedPumpkinId > 0
-                ? BlockCatalog.CarvedPumpkinId : BlockCatalog.PumpkinId;
-            Check("方块表里有南瓜头（傀儡系统醒着）", pumpkinPool > 0);
-            Check("南瓜头不在普通池和特殊池里（单独按块数发）",
-                pumpkinPool > 0 &&
-                System.Array.IndexOf(BlockPools.Normal, pumpkinPool) < 0 &&
-                System.Array.IndexOf(BlockPools.Special, pumpkinPool) < 0);
-            Random.InitState(20261130);
-            bool sawPumpkin = false;
-            for (int i = 0; i < 3000 && !sawPumpkin; i++)
-                sawPumpkin = BlockPools.NextRandomId() == pumpkinPool;
-            Check("抽 3000 块能抽到南瓜头", sawPumpkin);
-
             int stoneId = 1;
             for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
             {
@@ -1589,7 +1574,8 @@ namespace MinecraftTetris.EditorTools
                     1920f - pageMargin * 2f, 1080f - pageMargin * 2f, 0.35f)) <= 1920f - pageMargin * 2f + 0.5f);
 
             // ---------- 特殊方块机制开关 ----------
-            Check("机制开关一共十六项", GameSettings.MechCount == 16);
+            // 2026-11-30：傀儡召唤去掉（原版 MC 机制）、混凝土并进重力开关，16 → 14
+            Check("机制开关一共十四项", GameSettings.MechCount == 14);
 
             int mechSand = 0, mechLog = 0, mechObsidian = 0;
             for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
@@ -1764,20 +1750,20 @@ namespace MinecraftTetris.EditorTools
             Check("方块表里有混凝土粉末且带 gravity 标签",
                   powderId > 0 && BlockCatalog.HasTag(powderId, "gravity"));
 
+            // 2026-11-30：混凝土粉末和沙类合并成「重力方块下落」一个开关，
+            // 所以这里只拨 SandFall 就能同时管住两者。
             var gPowder = new Grid(3, 4, 1);
             gPowder.Set(1, 3, 0, powderId);
-            GameSettings.SetMech(GameSettings.MechKind.SandFall, false);
-            GameSettings.SetMech(GameSettings.MechKind.ConcreteFall, true);
+            GameSettings.SetMech(GameSettings.MechKind.SandFall, true);
             bool powderFell = Gravity.Settle(gPowder);
-            Check("混凝土开关开着时粉末会掉", powderFell && gPowder.Get(1, 0, 0) == powderId);
+            Check("重力开关开着时混凝土粉末会掉", powderFell && gPowder.Get(1, 0, 0) == powderId);
 
             var gPowder2 = new Grid(3, 4, 1);
             gPowder2.Set(1, 3, 0, powderId);
-            GameSettings.SetMech(GameSettings.MechKind.ConcreteFall, false);
-            Check("关掉混凝土开关粉末就不掉",
+            GameSettings.SetMech(GameSettings.MechKind.SandFall, false);
+            Check("关掉重力开关粉末就不掉",
                   !Gravity.Settle(gPowder2) && gPowder2.Get(1, 3, 0) == powderId);
-            // 两个开关都要拨回开：后面的雪块坍塌用例靠沙子的重力结算
-            GameSettings.SetMech(GameSettings.MechKind.ConcreteFall, true);
+            // 拨回开：后面的雪块坍塌用例靠重力结算
             GameSettings.SetMech(GameSettings.MechKind.SandFall, true);
 
             var gGlassStack = new Grid(5, 6, 1);
@@ -2163,26 +2149,6 @@ namespace MinecraftTetris.EditorTools
                   Sponge.SoakAll(gSponge2) == 0 && gSponge2.Get(3, 1, 0) == Sponge.SpongeId);
             GameSettings.SetMech(GameSettings.MechKind.SpongeSoak, true);
 
-            // ---------- 傀儡召唤（2026-11-30 补回南瓜 / 铁块 / 铜块后重新启用）----------
-            Check("傀儡要的四样方块都在表里",
-                  BlockCatalog.CarvedPumpkinId > 0 && BlockCatalog.IronBlockId > 0 &&
-                  BlockCatalog.CopperBlockId > 0 && BlockCatalog.SnowId > 0);
-
-            var gGolem = new Grid(7, 6, 1);
-            Golem.Reset();
-            int golemHead = BlockCatalog.CarvedPumpkinId > 0
-                ? BlockCatalog.CarvedPumpkinId : BlockCatalog.PumpkinId;
-            gGolem.Set(1, 0, 0, BlockCatalog.SnowId);
-            gGolem.Set(1, 1, 0, BlockCatalog.SnowId);
-            gGolem.Set(1, 2, 0, golemHead);                    // 雪傀儡：两格雪 + 南瓜头
-            gGolem.Set(3, 0, 0, BlockCatalog.CopperBlockId);
-            gGolem.Set(3, 1, 0, golemHead);                    // 铜傀儡：一格铜 + 南瓜头
-            gGolem.Set(5, 0, 0, 1);
-            gGolem.Set(5, 1, 0, golemHead);                    // 对照：下面压石头，不该有动静
-            int summoned = Golem.Check(gGolem, null);
-            Check("雪傀儡和铜傀儡各召出一个，压石头的那个不算", summoned == 2);
-            Golem.Reset();
-
             // 拨回全开，别把开关状态留给玩家
             for (int i = 0; i < GameSettings.MechCount; i++)
                 GameSettings.SetMech((GameSettings.MechKind)i, true);
@@ -2194,27 +2160,7 @@ namespace MinecraftTetris.EditorTools
             EditorApplication.Exit(fail > 0 ? 1 : 0);
         }
 
-        /// <summary>
-        /// 模型最高点到脚底的像素距离。算的是「关节 + 盒子中心 + 半个高度」，
-        /// 不带旋转 —— 目前只有雪傀儡的手臂带旋转，而它远不是最高的部件。
-        /// </summary>
-        static float PartTop(GolemPartDef[] parts)
-        {
-            float top = 0f;
-            for (int i = 0; i < parts.Length; i++)
-            {
-                for (int k = 0; k < parts[i].Cubes.Length; k++)
-                {
-                    GolemCube c = parts[i].Cubes[k];
-                    float y = parts[i].Pivot.y + c.Center.y + c.H * 0.5f;
-                    if (y > top)
-                        top = y;
-                }
-            }
-            return top;
-        }
-
-        /// <summary>场上还有多少格有方块（水不算，水不写网格）。</summary>
+        /// <summary>场上还有几格非空（判「塌完了没有」用）。</summary>
         static int CountFilled(Grid g)
         {
             int n = 0;
@@ -2224,123 +2170,6 @@ namespace MinecraftTetris.EditorTools
                         if (g.Get(x, y, z) > 0)
                             n++;
             return n;
-        }
-
-        /// <summary>
-        /// 逐面核对傀儡部件的 UV 是否都落在贴图的不透明区里。
-        ///
-        /// 贴图直接从磁盘读，不走 Resources.Load：Resources 里的贴图默认不开 Read/Write，
-        /// GetPixels 会抛异常；Texture2D.LoadImage 没有这个限制。
-        ///
-        /// 一个 w×h×d 的方块在 MC 实体贴图上展开成：上窄带（顶面 + 底面，宽 2w，高 d）
-        /// 压在四条侧面（宽 2(w+d)，高 h）上面。哪一段差一格，那面就采到透明像素，
-        /// shader 的 clip 把它整面裁掉 —— 表现出来就是「这块没贴上贴图」。
-        /// </summary>
-        static string CheckGolemUVs(string texName, int texW, int texH, GolemPartDef[] parts, out int faceCount)
-        {
-            faceCount = 0;
-
-            string path = System.IO.Path.Combine(Application.dataPath, "Resources/Golem/" + texName + ".png");
-            if (!System.IO.File.Exists(path))
-                return "找不到 " + path;
-
-            var tex = new Texture2D(2, 2);
-            tex.LoadImage(System.IO.File.ReadAllBytes(path));
-            Color32[] px = tex.GetPixels32();   // 左下原点
-
-            string[] faceNames = { "顶", "底", "左", "右", "正", "背" };
-            int bad = 0;
-            string where = "";
-
-            for (int i = 0; i < parts.Length; i++)
-            {
-                for (int k = 0; k < parts[i].Cubes.Length; k++)
-                {
-                    GolemCube c = parts[i].Cubes[k];
-
-                    // 与 GolemModel.BuildCube 里的六个面一一对应（图片坐标，左上原点）
-                    int[][] rects =
-                    {
-                        new[] { c.U + c.D,             c.V,       c.U + c.D + c.W,           c.V + c.D },
-                        new[] { c.U + c.D + c.W,       c.V,       c.U + c.D + c.W * 2,       c.V + c.D },
-                        new[] { c.U + c.D + c.W,       c.V + c.D, c.U + c.D + c.W + c.D,     c.V + c.D + c.H },
-                        new[] { c.U,                   c.V + c.D, c.U + c.D,                 c.V + c.D + c.H },
-                        new[] { c.U + c.D,             c.V + c.D, c.U + c.D + c.W,           c.V + c.D + c.H },
-                        new[] { c.U + c.D + c.W + c.D, c.V + c.D, c.U + c.D + c.W * 2 + c.D, c.V + c.D + c.H },
-                    };
-
-                    for (int f = 0; f < rects.Length; f++)
-                    {
-                        faceCount++;
-                        int empty = 0, total = 0;
-                        for (int y = rects[f][1]; y < rects[f][3]; y++)
-                        {
-                            for (int x = rects[f][0]; x < rects[f][2]; x++)
-                            {
-                                total++;
-                                bool outside = x < 0 || y < 0 || x >= texW || y >= texH;
-                                if (outside)
-                                {
-                                    empty++;
-                                    continue;
-                                }
-                                if (px[(texH - 1 - y) * texW + x].a == 0)
-                                    empty++;
-                            }
-                        }
-
-                        if (total == 0 || empty > 0)
-                        {
-                            bad++;
-                            where += parts[i].Part + faceCount + faceNames[f] + " ";
-                        }
-                    }
-                }
-            }
-
-            return bad == 0 ? "" : bad + " 个面采到空白：" + where.Trim();
-        }
-
-        /// <summary>
-        /// 检查铜傀儡的眼睛贴图：不透明像素必须存在、数量对得上（原版就 8 个），
-        /// 而且要全部落在头「正面」那块 UV 矩形里。返回空字符串表示没问题。
-        /// </summary>
-        static string CheckEyeBox(string texName, int x0, int y0, int x1, int y1)
-        {
-            string path = System.IO.Path.Combine(Application.dataPath, "Resources/Golem/" + texName + ".png");
-            if (!System.IO.File.Exists(path))
-                return "找不到 " + path;
-
-            var tex = new Texture2D(2, 2);
-            tex.LoadImage(System.IO.File.ReadAllBytes(path));
-            int w = tex.width, h = tex.height;
-            Color32[] px = tex.GetPixels32();   // 左下原点
-
-            int bx0 = 9999, by0 = 9999, bx1 = -1, by1 = -1, n = 0;
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    if (px[(h - 1 - y) * w + x].a == 0)
-                        continue;
-                    n++;
-                    if (x < bx0) bx0 = x;
-                    if (y < by0) by0 = y;
-                    if (x > bx1) bx1 = x;
-                    if (y > by1) by1 = y;
-                }
-            }
-
-            if (n == 0)
-                return "整张全透明，没有眼睛";
-            if (n > 40)
-                return "不透明像素 " + n + " 个，太多，不像只有眼睛";
-
-            if (bx0 < x0 || by0 < y0 || bx1 >= x1 || by1 >= y1)
-                return "眼睛在 (" + bx0 + "," + by0 + ")-(" + bx1 + "," + by1 +
-                       ")，超出了头正面 (" + x0 + "," + y0 + ")-(" + x1 + "," + y1 + ")";
-
-            return "";
         }
 
         /// <summary>把一条还原动画跑完（消失 + 重建）。</summary>

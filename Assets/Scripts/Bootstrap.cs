@@ -69,10 +69,6 @@ namespace MinecraftTetris
         bool _camLogged;
         int _normalCullMask;
 
-        /// <summary>场外那些会走动的傀儡，重开一局时整批销毁。</summary>
-        readonly System.Collections.Generic.List<GolemPet> _golems
-            = new System.Collections.Generic.List<GolemPet>();
-
         void Start()
         {
             // -window 400x890：指定窗口大小。手机是竖的，桌面屏放不下 1080 高的窗口，
@@ -454,11 +450,6 @@ namespace MinecraftTetris
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-spongetest") >= 0)
                 RunSpongeTest();
             // -golemtest：南瓜头压在雪块 / 铁块 / 铜块 / 石头上，看前三个召出傀儡、第四个没反应
-            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-golemtest") >= 0)
-                RunGolemTest();
-            // -golempose：场地中央摆三个傀儡站着不动，专门用来核对模型和贴图
-            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-golempose") >= 0)
-                RunGolemPose();
             // -blocktest <方块英文名>：在场地高处摆三个该方块，用来肉眼核对六面贴图
             var btArgv = System.Environment.GetCommandLineArgs();
             int btAt = System.Array.IndexOf(btArgv, "-blocktest");
@@ -494,7 +485,7 @@ namespace MinecraftTetris
             {
                 "-sandtest", "-reacttest", "-tnttest", "-leaftest", "-bedrocktest", "-structuretest",
                 "-blocktest", "-fluidtest", "-yawtest", "-pitchtest", "-glasstest", "-glassdroptest",
-                "-melttest", "-golemtest", "-golempose", "-firetest", "-spongetest", "-cellrottest",
+                "-melttest", "-firetest", "-spongetest", "-cellrottest",
                 "-cleartest",
             };
             for (int i = 0; i < sceneTests.Length; i++)
@@ -529,7 +520,6 @@ namespace MinecraftTetris
             _loop.FoliageGrew += OnFoliageGrew;
             _loop.GlassCrushed += OnGlassCrushed;
             _loop.SnowMelted += OnSnowMelted;
-            _loop.GolemSummoned += OnGolemSummoned;
             _loop.FireIgnited += OnFireIgnited;
             _loop.FireDoused += OnFireDoused;
             _loop.BlocksBurned += OnBlocksBurned;
@@ -1180,8 +1170,6 @@ namespace MinecraftTetris
             Fluids.Prepare(_loop.Grid);
             _loop.Restart();
             // 傀儡是「收藏」，新开一局要清空，不然上一局的雕像还摆在场上
-            Golem.Reset();
-            ClearGolemModels();
             _loop.FallSpeed = GameSettings.FallSpeed;
             _particles.Clear();
             _paused = false;
@@ -1460,195 +1448,6 @@ namespace MinecraftTetris
             _view.RefreshAll();
 
             StartCoroutine(CrushGlassSoon(1.5f));
-        }
-
-        /// <summary>
-        /// -golempose：场地中央一字排开三个傀儡、站着不动，用来核对模型和贴图。
-        /// 活动范围锁在脚下，所以它们不会走开。
-        /// </summary>
-        void RunGolemPose()
-        {
-            if (_loop == null || _view == null)
-                return;
-
-            _loop.Restart();
-            Fluids.Reset();
-            Tnt.Reset();
-            Structure.Reset();
-            Melt.Reset();
-            Fire.Reset();
-            Golem.Reset();
-            ClearGolemModels();
-
-            int cx = _loop.Grid.SizeX / 2;
-
-            // -golempose 后面可以再跟一个 0/1/2，只摆一个傀儡、镜头正对着它，
-            // 核对模型细节时不用被旁边的挡住
-            string[] argv = System.Environment.GetCommandLineArgs();
-            int only = -1;
-            for (int i = 0; i < argv.Length - 1; i++)
-                if (argv[i] == "-golempose" && int.TryParse(argv[i + 1], out int v))
-                    only = v;
-
-            if (only == 0)
-                SpawnGolemAt(GolemKind.Snow, 0, new Vector3(cx, 0f, 0f));
-            else if (only == 1)
-                SpawnGolemAt(GolemKind.Iron, 0, new Vector3(cx, 0f, 0f));
-            else if (only == 2)
-                SpawnGolemAt(GolemKind.Copper, 0, new Vector3(cx, 0f, 0f));
-            else
-            {
-                SpawnGolemAt(GolemKind.Snow, 0, new Vector3(cx - 3, 0f, 0f));
-                SpawnGolemAt(GolemKind.Iron, 0, new Vector3(cx, 0f, 0f));
-                SpawnGolemAt(GolemKind.Copper, 0, new Vector3(cx + 3, 0f, 0f));
-            }
-
-            _view.SnapPiece(_loop.Current);
-            _view.RefreshAll();
-
-            // 镜头得等 _rig 建好（Bootstrap 里相机是在 Start 末尾才创建的，
-            // 这里执行时它还是 null，直接设会被 if 跳过，看起来就是「镜头没动」）
-            StartCoroutine(FrameGolemsSoon(0.25f, cx, only));
-            Debug.Log("[golempose] 摆好傀儡，only=" + only);
-        }
-
-        /// <summary>
-        /// 演示用：等相机建好后对准傀儡。
-        /// 正对、几乎平视 —— 斜着看会同时看到正面和侧面，很难判断部件有没有错位。
-        /// 三种傀儡高矮差很多（雪 1.9 格、铁 2.7、铜 1.1），镜头得各自对准身子中间，
-        /// 不然矮的那个会掉到画面底部外面。
-        /// </summary>
-        System.Collections.IEnumerator FrameGolemsSoon(float delay, int cx, int only)
-        {
-            yield return new WaitForSeconds(delay);
-            if (_rig == null)
-                yield break;
-
-            float targetY = 1.3f, dist = 12f;
-            if (only == 0) { targetY = 0.95f; dist = 7.5f; }
-            else if (only == 1) { targetY = 1.35f; dist = 8.5f; }
-            else if (only == 2) { targetY = 0.72f; dist = 6.5f; }
-
-            _rig.Target = new Vector3(cx, targetY, 0f);
-            _rig.Distance = dist;
-            _rig.Yaw = 0f;
-            _rig.Pitch = 2f;
-            Debug.Log("[golempose] 镜头对准 only=" + only + " dist=" + dist);
-        }
-
-        /// <summary>在指定位置放一个不动的傀儡（核对模型用）。</summary>
-        GolemPet SpawnGolemAt(GolemKind kind, int oxidation, Vector3 pos)
-        {
-            var go = new GameObject("GolemPose_" + kind);
-            go.transform.SetParent(transform, false);
-            var pet = go.AddComponent<GolemPet>();
-            pet.Build(kind, oxidation, pos, 0f, pos, pos);
-            _golems.Add(pet);
-            return pet;
-        }
-
-        /// <summary>
-        /// -golemtest：四种摆法排开，一秒半后结算一次召唤。
-        ///
-        /// 从左到右：雪傀儡（南瓜头 + 两格雪）、铁傀儡（南瓜头 + 倒 T 的四块铁）、
-        /// 铜傀儡（南瓜头 + 一格铜）、对照组（南瓜头 + 石头，什么都不发生）。
-        /// 南瓜头连脚下那几格一起消失，傀儡出现在场地右侧的空地上，会自己走动。
-        /// </summary>
-        void RunGolemTest()
-        {
-            if (_loop == null || _view == null)
-                return;
-
-            int headId = BlockCatalog.CarvedPumpkinId > 0
-                ? BlockCatalog.CarvedPumpkinId
-                : BlockCatalog.PumpkinId;
-            int stoneId = BlockCatalog.Blocks.Length > 0 ? 1 : 0;
-            for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
-                if (BlockCatalog.Blocks[i].Name == "stone")
-                    stoneId = i + 1;
-
-            if (headId <= 0 || BlockCatalog.SnowId <= 0 || BlockCatalog.IronBlockId <= 0 ||
-                BlockCatalog.CopperBlockId <= 0)
-            {
-                Debug.Log("[golemtest] 方块表里缺南瓜 / 雪块 / 铁块 / 铜块");
-                return;
-            }
-
-            _loop.Restart();
-            Fluids.Reset();
-            Tnt.Reset();
-            Structure.Reset();
-            Melt.Reset();
-            Fire.Reset();
-            Golem.Reset();
-            ClearGolemModels();
-
-            Grid grid = _loop.Grid;
-            int cx = grid.SizeX / 2;
-            int cz = grid.SizeZ / 2;
-            int yb = Mathf.Clamp(grid.SizeY / 8, 1, 3);
-            int xMax = Mathf.Max(1, grid.SizeX - 2);
-
-            // 雪傀儡：竖着两格雪 + 南瓜头
-            int xs = Mathf.Clamp(cx - 4, 1, xMax);
-            Put(grid, xs, yb, cz, BlockCatalog.SnowId);
-            Put(grid, xs, yb + 1, cz, BlockCatalog.SnowId);
-            Put(grid, xs, yb + 2, cz, headId);
-
-            // 铁傀儡：竖着两格铁，顶上那格左右各一块（倒 T），再压南瓜头
-            int xi = Mathf.Clamp(cx - 1, 2, Mathf.Max(2, grid.SizeX - 3));
-            Put(grid, xi, yb, cz, BlockCatalog.IronBlockId);
-            Put(grid, xi, yb + 1, cz, BlockCatalog.IronBlockId);
-            Put(grid, xi - 1, yb + 1, cz, BlockCatalog.IronBlockId);
-            Put(grid, xi + 1, yb + 1, cz, BlockCatalog.IronBlockId);
-            Put(grid, xi, yb + 2, cz, headId);
-
-            // 铜傀儡：一格铜 + 南瓜头
-            int xc = Mathf.Clamp(cx + 2, 1, xMax);
-            Put(grid, xc, yb, cz, BlockCatalog.CopperBlockId);
-            Put(grid, xc, yb + 1, cz, headId);
-
-            // 对照：石头 + 南瓜头，什么都不该发生
-            int xo = Mathf.Clamp(cx + 4, 1, xMax);
-            Put(grid, xo, yb, cz, stoneId);
-            Put(grid, xo, yb + 1, cz, headId);
-
-            _view.SnapPiece(_loop.Current);
-            _view.RefreshAll();
-
-            // 等一会儿再结算，先让人看清四种摆法
-            StartCoroutine(SummonGolemsSoon(1.5f));
-            // 再等一会儿把镜头摇到傀儡区，好看清模型长什么样
-            StartCoroutine(FocusGolemsSoon(3.6f));
-        }
-
-        /// <summary>演示用：把镜头摇到场地右侧的傀儡区，看清模型细节。</summary>
-        System.Collections.IEnumerator FocusGolemsSoon(float delay)
-        {
-            yield return new WaitForSeconds(delay);
-            if (_rig == null)
-                yield break;
-
-            Vector3 min = GolemPenMin();
-            Vector3 max = GolemPenMax();
-            _rig.Target = new Vector3((min.x + max.x) * 0.5f, 1.3f, (min.z + max.z) * 0.5f);
-            _rig.Distance = 9f;
-            Debug.Log("[golemtest] 镜头已转到傀儡区");
-        }
-
-        /// <summary>演示用：等一会儿再结算一次召唤（场上已经摆好组合了）。</summary>
-        System.Collections.IEnumerator SummonGolemsSoon(float delay)
-        {
-            yield return new WaitForSeconds(delay);
-            if (_loop == null || _view == null)
-                yield break;
-
-            var list = new System.Collections.Generic.List<Golem.Summon>();
-            int n = Golem.Check(_loop.Grid, list);
-            Gravity.Settle(_loop.Grid);
-            _view.RefreshAll();
-            ShowGolems(list);
-            Debug.Log("[golemtest] 召出 " + n + " 个傀儡（第四个压的是石头，应该没动静）");
         }
 
         /// <summary>
@@ -2621,99 +2420,6 @@ namespace MinecraftTetris
                     _particles.EmitCell(soak.Cells[j].x, soak.Cells[j].y, soak.Cells[j].z,
                         Fluids.WaterId, 1);
             }
-        }
-
-        /// <summary>
-        /// 召出傀儡了：清掉场地里那两格、撒碎块、播一下身体方块的放置音，
-        /// 再在场外右侧摆一个小雕像。
-        /// </summary>
-        void OnGolemSummoned()
-        {
-            if (_view != null)
-                _view.RefreshAll();   // 抽走两格之后上面可能还有塌下来的，整场刷一遍最省心
-
-            ShowGolems(_loop.LastGolemsSummoned);
-        }
-
-        /// <summary>对着一批召唤记录播放效果，并在场外放出傀儡。事件和演示场景共用。</summary>
-        void ShowGolems(System.Collections.Generic.List<Golem.Summon> summons)
-        {
-            if (summons == null || summons.Count == 0)
-                return;
-
-            int headId = BlockCatalog.CarvedPumpkinId > 0
-                ? BlockCatalog.CarvedPumpkinId
-                : BlockCatalog.PumpkinId;
-
-            for (int i = 0; i < summons.Count; i++)
-            {
-                Golem.Summon sm = summons[i];
-
-                if (_particles != null)
-                {
-                    if (headId > 0)
-                        _particles.EmitCell(sm.X, sm.Y, sm.Z, headId, 2);
-                    _particles.EmitCell(sm.X, sm.Y - 1, sm.Z, sm.BodyBlockId, 2);
-                }
-                if (_sfx != null && sm.BodyBlockId > 0)
-                    _sfx.PlayPlace(BlockCatalog.Of(sm.BodyBlockId), 0, _loop.Grid.SizeY);
-            }
-
-            // 展示位的序号就是它在 Collection 里的下标：先算出这一批的起点
-            int total = Golem.Collection.Count;
-            int first = total - summons.Count;
-            for (int i = 0; i < summons.Count; i++)
-            {
-                int slot = first + i;
-                if (slot < 0 || slot >= Golem.MaxDisplay)
-                    continue;   // 场地外站满了：傀儡照旧算数，只是不放出来
-                Golem.Summon sm = Golem.Collection[slot];
-                SpawnGolem(sm.Kind, sm.Oxidation);
-            }
-        }
-
-        /// <summary>
-        /// 在场外放一个真正的傀儡（实体模型 + 会自己走动），见 GolemPet。
-        /// 位置在那片空地中间随便挑一处，活动范围由场地尺寸决定。
-        /// </summary>
-        void SpawnGolem(GolemKind kind, int oxidation)
-        {
-            var go = new GameObject("Golem_" + kind);
-            go.transform.SetParent(transform, false);
-
-            var pet = go.AddComponent<GolemPet>();
-            Vector3 min = GolemPenMin();
-            Vector3 max = GolemPenMax();
-            // 出生点离已有傀儡越远越好：同时召出几个时不能叠成一团
-            Vector3 pos = GolemPet.BestSpot(min, max, null);
-
-            pet.Build(kind, oxidation, pos, Random.Range(0f, 360f), min, max);
-            _golems.Add(pet);
-        }
-
-        /// <summary>
-        /// 傀儡活动区：场地右侧那片空地。为什么不在场地里：场地里要占格子、要参与消行、
-        /// 还会挡住落下来的方块，一个彩蛋不值得改消行逻辑。
-        /// </summary>
-        Vector3 GolemPenMin()
-        {
-            return new Vector3(SizeX + 1.2f, 0f, -1f);
-        }
-
-        Vector3 GolemPenMax()
-        {
-            return new Vector3(SizeX + 7.5f, 0f, SizeZ + 0.5f);
-        }
-
-        /// <summary>把场外的傀儡全清掉（新开一局 / 改场地尺寸时）。</summary>
-        void ClearGolemModels()
-        {
-            for (int i = 0; i < _golems.Count; i++)
-            {
-                if (_golems[i] != null)
-                    Destroy(_golems[i].gameObject);
-            }
-            _golems.Clear();
         }
 
         /// <summary>

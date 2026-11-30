@@ -1322,11 +1322,9 @@ namespace MinecraftTetris
             "quenched_steel",         // 防爆方块炸不掉
             "glass",                  // 玻璃被压碎
             "snow",                   // 雪与冰遇岩浆融化
-            "carved_pumpkin",         // 傀儡召唤
             "plank",                  // 木头会着火
             "sponge",                 // 海绵吸水
             "observer",               // 侦测器点燃 TNT
-            "white_concrete_powder",  // 混凝土受重力
         };
 
         static int MechIconId(GameSettings.MechKind kind)

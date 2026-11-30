@@ -266,33 +266,30 @@ namespace MinecraftTetris
             BlastProof = 8,
             GlassCrush = 9,
             SnowMelt = 10,
-            Golem = 11,
-            FireBurn = 12,
-            SpongeSoak = 13,
+            FireBurn = 11,
+            SpongeSoak = 12,
 
             /// <summary>侦测器底面贴着 TNT 时把它点燃（原版侦测器输出红石信号）。</summary>
-            ObserverIgnite = 14,
-            /// <summary>混凝土粉末像沙子一样受重力下落（硬化后的混凝土不掉）。</summary>
-            ConcreteFall = 15,
+            ObserverIgnite = 13,
         }
 
         /// <summary>开关总数。设置页和自检都按它遍历。</summary>
-        public const int MechCount = 16;
+        public const int MechCount = 14;
 
         static readonly string[] MechKeys =
         {
             "mech.tnt", "mech.ignite", "mech.sand", "mech.leaves", "mech.water",
             "mech.lava", "mech.structure", "mech.bedrock", "mech.blastproof", "mech.glass",
-            "mech.melt", "mech.golem", "mech.fire", "mech.sponge",
-            "mech.observer", "mech.concrete",
+            "mech.melt", "mech.fire", "mech.sponge",
+            "mech.observer",
         };
 
         static readonly string[] MechLabels =
         {
             "TNT 爆炸", "接触点火", "重力方块下落", "原木长树叶", "水会流动",
             "岩浆会流动", "结构方块还原", "锚点钉住不动", "防爆方块炸不掉", "玻璃被压碎",
-            "雪与冰遇岩浆融化", "傀儡召唤", "木头羊毛树叶会着火", "海绵吸水",
-            "侦测器点燃 TNT", "混凝土粉末受重力下落",
+            "雪与冰遇岩浆融化", "木头树叶纸会着火", "海绵吸水",
+            "侦测器点燃 TNT",
         };
 
         public static string MechLabel(MechKind kind)
@@ -361,7 +358,12 @@ namespace MinecraftTetris
         public static bool TntExplodes { get { return Mech(MechKind.TntExplode); } }
         public static bool ContactIgnites { get { return Mech(MechKind.ContactIgnite); } }
         public static bool SandFalls { get { return Mech(MechKind.SandFall); } }
-        public static bool ConcreteFalls { get { return Mech(MechKind.ConcreteFall); } }
+        /// <summary>
+        /// 混凝土粉末和沙类是同一个开关（2026-11-30 合并）。
+        /// 保留这个属性名，调用方（Gravity / 自检）不用改写法，
+        /// 但存储上只有 mech.sand 一个键了。
+        /// </summary>
+        public static bool ConcreteFalls { get { return SandFalls; } }
         public static bool ObserverIgnites { get { return Mech(MechKind.ObserverIgnite); } }
         public static bool LeavesGrow { get { return Mech(MechKind.LeafGrow); } }
         public static bool WaterFlows { get { return Mech(MechKind.WaterFlow); } }
@@ -371,7 +373,6 @@ namespace MinecraftTetris
         public static bool BlastProofOn { get { return Mech(MechKind.BlastProof); } }
         public static bool GlassCrushes { get { return Mech(MechKind.GlassCrush); } }
         public static bool SnowMelts { get { return Mech(MechKind.SnowMelt); } }
-        public static bool GolemsSummon { get { return Mech(MechKind.Golem); } }
         public static bool FireBurns { get { return Mech(MechKind.FireBurn); } }
         public static bool SpongeSoaks { get { return Mech(MechKind.SpongeSoak); } }
     }

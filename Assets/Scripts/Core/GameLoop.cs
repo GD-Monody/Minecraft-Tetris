@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 namespace MinecraftTetris
@@ -213,8 +213,6 @@ namespace MinecraftTetris
         public event Action GlassCrushed;
         /// <summary>雪块/冰被岩浆化掉了：视图层照着 LastSnowMelted 刷那几格、播嘶声、撒碎块。</summary>
         public event Action SnowMelted;
-        /// <summary>召出傀儡了：视图层照着 LastGolemsSummoned 刷那几格，并在场外摆出模型。</summary>
-        public event Action GolemSummoned;
         /// <summary>有方块被点着了：视图层播点火声（列表见 Fire.LastIgnited）。</summary>
         public event Action FireIgnited;
         /// <summary>有方块烧光消失了：视图层刷那几格、撒碎块（列表见 LastBurnedOut）。</summary>
@@ -235,10 +233,6 @@ namespace MinecraftTetris
         /// <summary>最近一次化掉的雪块 / 冰（融化前的位置）。</summary>
         public readonly System.Collections.Generic.List<Vector3Int> LastSnowMelted
             = new System.Collections.Generic.List<Vector3Int>();
-
-        /// <summary>最近一次召出来的傀儡。</summary>
-        public readonly System.Collections.Generic.List<Golem.Summon> LastGolemsSummoned
-            = new System.Collections.Generic.List<Golem.Summon>();
 
         /// <summary>这一帧烧光消失的格子（列表在 Fire 里，转发一下给视图层读）。</summary>
         public System.Collections.Generic.List<Vector3Int> LastBurnedOut { get { return Fire.LastBurnedOut; } }
@@ -690,11 +684,6 @@ namespace MinecraftTetris
             if (!fluidPiece)
                 SoakWater();
 
-            // 南瓜头压着雪块 / 铁块 / 铜块就召出傀儡，两格一起消失。
-            // 同样放在判满行之前：抽走两格之后塌下来的方块可能正好补满一行。
-            if (!fluidPiece)
-                SummonGolems();
-
             // 先记下这一轮要清的行和每行的代表材质，清完再派事件给粒子效果
             var fullRows = new System.Collections.Generic.List<int>();
             var rowBlocks = new System.Collections.Generic.List<int>();
@@ -747,11 +736,6 @@ namespace MinecraftTetris
             // 同样放在消行之后：消行会把整排往下挪，先点火记下的坐标就错位了。
             if (!fluidPiece && Observer.IgniteTntBelow(Grid) > 0)
                 FlushTntPrimed();
-
-            // 刚落的这块要是傀儡身体（雪块 / 铁块 / 铜块），下一块补个南瓜头，
-            // 不然玩家把身体搭好了却等不到脑袋（见 BlockPools.OnPieceLanded）
-            if (!fluidPiece)
-                BlockPools.OnPieceLanded(blockId);
 
             SpawnNext();
         }
@@ -819,20 +803,6 @@ namespace MinecraftTetris
         {
             SettleAfterRemoval();
             SnowMelted?.Invoke();
-        }
-
-        /// <summary>
-        /// 南瓜头压着雪块 / 铁块 / 铜块 → 召出傀儡，两格一起消失。
-        /// 傀儡不在场地里活动，被挪到场外摆着（见 Bootstrap），所以这里只清格子、跑一次重力。
-        /// </summary>
-        void SummonGolems()
-        {
-            LastGolemsSummoned.Clear();
-            if (Golem.Check(Grid, LastGolemsSummoned) == 0)
-                return;
-
-            SettleAfterRemoval();
-            GolemSummoned?.Invoke();
         }
 
         /// <summary>

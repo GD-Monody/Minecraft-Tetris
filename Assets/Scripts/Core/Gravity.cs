@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace MinecraftTetris
@@ -40,11 +40,9 @@ namespace MinecraftTetris
         /// </summary>
         public static bool FallsEnabled(int blockId)
         {
-            if (!IsFalling(blockId))
-                return false;
-
-            string n = BlockCatalog.Of(blockId).Name;
-            return IsConcretePowder(n) ? GameSettings.ConcreteFalls : GameSettings.SandFalls;
+            // 混凝土粉末和沙类共用一个开关：都是「下面空了就掉」，拆成两个开关
+            // 只会让玩家在两处之间来回对不上（2026-11-30 合并）。
+            return IsFalling(blockId) && GameSettings.SandFalls;
         }
 
         /// <summary>
