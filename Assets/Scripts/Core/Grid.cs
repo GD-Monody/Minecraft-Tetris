@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace MinecraftTetris
 {
@@ -19,6 +19,21 @@ namespace MinecraftTetris
 
         /// <summary>某格被消掉时通知一声（用来把那一格的水也清掉）。</summary>
         public static System.Action<int, int, int> OnCellCleared;
+
+        /// <summary>一次消除里被清掉的一格：位置 + 当时那格的材质。</summary>
+        public struct ClearedCell
+        {
+            public int X, Y, Z, BlockId;
+        }
+
+        /// <summary>
+        /// 最近一次 ClearFullRows / ClearFullLayers 清掉的格子，带材质编号。
+        ///
+        /// 为什么记在这里：消行时网格是先清空再发事件的，等视图层收到通知，
+        /// 那几格已经是 0 了，拿不到该用什么材质炸碎块。记在清除的当下最省事。
+        /// </summary>
+        public readonly System.Collections.Generic.List<ClearedCell> LastCleared =
+            new System.Collections.Generic.List<ClearedCell>();
 
         bool Filled(int x, int y, int z)
         {
@@ -251,6 +266,7 @@ namespace MinecraftTetris
         public int ClearFullRows()
         {
             int cleared = 0;
+            LastCleared.Clear();
             for (int z = 0; z < SizeZ; z++)
                 for (int y = 0; y < SizeY; y++)
                     while (IsRowFull(y, z))
@@ -258,6 +274,9 @@ namespace MinecraftTetris
                         if (OnCellCleared != null)
                             for (int x = 0; x < SizeX; x++)
                                 OnCellCleared(x, y, z);
+                        // 记下每格自己的材质：粒子要按各自的贴图炸，不能整行用第一块的
+                        for (int x = 0; x < SizeX; x++)
+                            LastCleared.Add(new ClearedCell { X = x, Y = y, Z = z, BlockId = _cells[x, y, z] });
                         // 结构方块被这一行带走了 → 排一次还原。
                         // 放在搬移之前：搬完之后那一格已经不是它了，读不到就没法判断。
                         for (int x = 0; x < SizeX; x++)
@@ -328,6 +347,7 @@ namespace MinecraftTetris
         public int ClearFullLayers()
         {
             int cleared = 0;
+            LastCleared.Clear();
             for (int y = 0; y < SizeY; y++)
             {
                 while (IsLayerFull(y))
@@ -336,6 +356,9 @@ namespace MinecraftTetris
                         for (int x = 0; x < SizeX; x++)
                             for (int z = 0; z < SizeZ; z++)
                                 OnCellCleared(x, y, z);
+                    for (int x = 0; x < SizeX; x++)
+                        for (int z = 0; z < SizeZ; z++)
+                            LastCleared.Add(new ClearedCell { X = x, Y = y, Z = z, BlockId = _cells[x, y, z] });
                     // 同上：搬移之前先看这一层里有没有结构方块
                     for (int x = 0; x < SizeX; x++)
                         for (int z = 0; z < SizeZ; z++)
