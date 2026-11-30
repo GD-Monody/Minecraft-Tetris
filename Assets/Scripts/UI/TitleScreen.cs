@@ -1958,7 +1958,7 @@ namespace MinecraftTetris
                                   BlockCatalog.FindId("slag"), BlockCatalog.FindId("lime") },
                     Title = "重力方块",
                     Desc = "沙、粉尘、砾石、盐、矿渣、石灰粉下面是空的就往下掉，"
-                        + "被炸出的弹坑会自己填平。混凝土粉末另算，开关在第 3 栏。",
+                        + "被炸出的弹坑会自己填平。",
                 },
                 new GuideItem
                 {
