@@ -2537,14 +2537,14 @@ namespace MinecraftTetris
         }
 
         /// <summary>
-        /// 有方块被点着了：嘶一声（MC 里点火就是这一下），撒几粒碎屑。
-        /// 火苗由 SyncFire 每帧同步，这里只管声音。
+        /// 有方块被点着了：撒几粒碎屑。火苗由 SyncFire 每帧同步。
+        ///
+        /// 2026-11-30 用户反馈「火焰燃烧的音效有点吵」，点火这一声去掉了：
+        /// 火是顺着可燃方块一块一块蔓延的，每点着一块嘶一下，一片树林烧起来
+        /// 就是每秒好几次，跟放鞭炮一样。现在燃烧全程只有画面，没有声音。
         /// </summary>
         void OnFireIgnited()
         {
-            if (_sfx != null)
-                _sfx.PlayFizz();
-
             if (_particles == null)
                 return;
 
@@ -2595,8 +2595,8 @@ namespace MinecraftTetris
                     _particles.EmitCell(c.x, c.y, c.z, blockId, 3);
             }
 
-            if (_sfx != null)
-                _sfx.PlayFizz();
+            // 烧光时原本也嘶一声。同理去掉：一块一块地响，一串木头烧下来就是连续噪音。
+            // 灭火（OnFireDoused）那一声留着，那是「火停了」的信号，不是燃烧本身。
         }
 
         /// <summary>
