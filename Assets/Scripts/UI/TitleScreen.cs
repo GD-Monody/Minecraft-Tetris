@@ -2536,16 +2536,15 @@ namespace MinecraftTetris
         {
             int count; float icon, blockW, blockH; int cols, rows;
             GuideIcons(item, out count, out icon, out cols, out rows, out blockW, out blockH);
-            // 图标超过一行（3 个一排，两排就是 6 个）时，图标块本身就有三列宽，
-            // 右边再塞标题一定压到隔壁栏去（用户截图里「重力方块」压住了水那栏的图标）。
-            // 这种条目改成「图标在上、文字在下」，占满整栏宽度。
-            bool stack = rows > 1;
-            float pad = (!stack && blockW > 0f) ? blockW + Pg(10f) : 0f;
+            float pad = blockW > 0f ? blockW + Pg(10f) : 0f;
             string desc = WrapCjk(item.Desc, _guideDescBig, w - pad);
             float descW = WrappedWidth(desc, _guideDescBig);
-            float descH = _guideDescBig.CalcHeight(new GUIContent(desc), descW);
-            float textH = Pg(32f) + descH + (stack ? blockH + Pg(8f) : 0f);
-            return Mathf.Max(stack ? 0f : blockH + Pg(4f), textH) + Pg(18f);
+            // 给 Label 的框要比最长行再宽一点：_guideDescBig 是 wordWrap = true，
+            // 框宽正好等于最长行时会触发 IMGUI 二次折行，把已经断好的句子又切一刀
+            // （「…就往下掉，被」被切成两行就是这么来的）
+            float boxW = Mathf.Max(descW + Pg(10f), w - pad);
+            float descH = _guideDescBig.CalcHeight(new GUIContent(desc), boxW);
+            return Mathf.Max(blockH + Pg(4f), Pg(32f) + descH) + Pg(18f);
         }
 
         void DrawGuideRow(float x, float y, float w, GuideItem item)
@@ -2566,20 +2565,41 @@ namespace MinecraftTetris
                 slot++;
             }
 
+            // 图标在左、文字在右（原来的排版）。
+            // 整条 Group 裁在自己这一栏里：标题不换行、说明是手动折行的，
+            // 只要量出来比栏宽多一点点就会画到隔壁栏去 —— 上一次「重力方块」压住
+            // 右边那栏的图标就是这么来的。裁住之后超出的部分宁可切掉，也不会串栏。
+            float rowH = MeasureGuideRow(item, w);
+            // 裁剪框比栏宽多 16px：文字折出来偶尔比栏宽宽一两个像素，
+            // 多给的这点落在两栏之间的 26px 空隙里，既不会切字也不会串到隔壁
+            GUI.BeginGroup(new Rect(x, y, w + Pg(16f), rowH));
+
+            float gap2 = Pg(4f);
+            int slot2 = 0;
+            for (int i = 0; i < item.Ids.Length; i++)
+            {
+                if (item.Ids[i] <= 0)
+                    continue;
+                int col = slot2 % 3;
+                int row = slot2 / 3;
+                DrawBlockIcon(new Rect(col * (icon + gap2), Pg(2f) + row * (icon + gap2), icon, icon),
+                              item.Ids[i], item.IconFace);
+                slot2++;
+            }
+
             // 图标在左、文字在右。三列之后每格只剩 293 宽，图标要是单独占一行，
             // 一格就顶到 130 高，四行直接压到「返回」上；并排之后一格正好 26 + 52 = 78。
-            // 图标排到第二行时改成上下堆叠，见 MeasureGuideRow 里那段说明。
-            bool stack = rows > 1;
-            float pad = (!stack && blockW > 0f) ? blockW + Pg(10f) : 0f;
-            float textY = stack ? y + blockH + Pg(8f) : y;
-            GUI.Label(new Rect(x + pad, textY, w - pad, Pg(28f)), item.Title, _guideNameBig);
+            float pad = blockW > 0f ? blockW + Pg(10f) : 0f;
+            GUI.Label(new Rect(pad, 0f, w - pad, Pg(28f)), item.Title, _guideNameBig);
             // 说明高度按实际折行量给：固定高度在手机上要么裁掉第三行，
-            // 要么压到下一项的图标上（用户截图里两种都出现了）
+            // 要么压到下一项的图标上（用户截图里两种都出现了）。
             string desc = WrapCjk(item.Desc, _guideDescBig, w - pad);
             float descW = WrappedWidth(desc, _guideDescBig);
-            float descH = _guideDescBig.CalcHeight(new GUIContent(desc), descW);
-            GUI.Label(new Rect(x + pad, textY + Pg(30f), descW, descH + Pg(4f)),
-                desc, _guideDescBig);
+            float boxW = Mathf.Max(descW + Pg(10f), w - pad);
+            float descH = _guideDescBig.CalcHeight(new GUIContent(desc), boxW);
+            GUI.Label(new Rect(pad, Pg(30f), boxW, descH + Pg(4f)), desc, _guideDescBig);
+
+            GUI.EndGroup();
         }
 
         /// <summary>从方块图集里切一格顶面出来画成图标；方块表里查不到就画个灰块。</summary>
