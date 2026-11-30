@@ -2316,12 +2316,30 @@ namespace MinecraftTetris
             const int cols = 2;
             float colW = Pg(438f);
             float colGap = Pg(26f);
-            float rowH2 = Pg(104f);
+            float minRowH = Pg(104f);          // 内容是短条目时的最小行高
             float top2 = panel.y + Pg(128f);   // 提示行到 128，别压上去
             float pcBottom = panel.yMax - Pg(84f);   // 给底部「新手教程 / 返回」那一行留出来
-            float pcViewH = Mathf.Max(rowH2, pcBottom - top2);
+            float pcViewH = Mathf.Max(minRowH, pcBottom - top2);
             int pcRows = Mathf.CeilToInt(_guideItems.Length / (float)cols);
-            float pcContentH = pcRows * rowH2;
+
+            // 行高改成**按内容量**：原来写死 104，图标排两行（重力方块、易燃方块）
+            // 或者说明折到三行时，下面那半截会压到下一行的图标上（截图里「重力方块」
+            // 的说明盖住了「岩浆」的图标）。同一行的两项取高的那个，两列才对得齐。
+            var pcRowH = new float[pcRows];
+            for (int i = 0; i < _guideItems.Length; i++)
+            {
+                float h = Mathf.Max(minRowH, MeasureGuideRow(_guideItems[i], colW));
+                int r = i / cols;
+                if (h > pcRowH[r])
+                    pcRowH[r] = h;
+            }
+            var pcRowY = new float[pcRows];
+            float pcContentH = 0f;
+            for (int r = 0; r < pcRows; r++)
+            {
+                pcRowY[r] = pcContentH;
+                pcContentH += pcRowH[r];
+            }
             float pcMaxScroll = Mathf.Max(0f, pcContentH - pcViewH);
 
             var pcClip = new Rect(panel.x + Pg(40f), top2,
@@ -2332,8 +2350,8 @@ namespace MinecraftTetris
             for (int i = 0; i < _guideItems.Length; i++)
             {
                 int row = i / cols;
-                float y = row * rowH2 - _blockScroll;
-                if (y + rowH2 < 0f || y > pcViewH)
+                float y = pcRowY[row] - _blockScroll;
+                if (y + pcRowH[row] < 0f || y > pcViewH)
                     continue;   // 看不见的不画
                 float x = (i % cols) * (colW + colGap);
                 DrawGuideRow(x, y, colW, _guideItems[i]);
@@ -2518,11 +2536,16 @@ namespace MinecraftTetris
         {
             int count; float icon, blockW, blockH; int cols, rows;
             GuideIcons(item, out count, out icon, out cols, out rows, out blockW, out blockH);
-            float pad = blockW > 0f ? blockW + Pg(10f) : 0f;
+            // 图标超过一行（3 个一排，两排就是 6 个）时，图标块本身就有三列宽，
+            // 右边再塞标题一定压到隔壁栏去（用户截图里「重力方块」压住了水那栏的图标）。
+            // 这种条目改成「图标在上、文字在下」，占满整栏宽度。
+            bool stack = rows > 1;
+            float pad = (!stack && blockW > 0f) ? blockW + Pg(10f) : 0f;
             string desc = WrapCjk(item.Desc, _guideDescBig, w - pad);
             float descW = WrappedWidth(desc, _guideDescBig);
             float descH = _guideDescBig.CalcHeight(new GUIContent(desc), descW);
-            return Mathf.Max(blockH + Pg(4f), Pg(32f) + descH) + Pg(18f);
+            float textH = Pg(32f) + descH + (stack ? blockH + Pg(8f) : 0f);
+            return Mathf.Max(stack ? 0f : blockH + Pg(4f), textH) + Pg(18f);
         }
 
         void DrawGuideRow(float x, float y, float w, GuideItem item)
@@ -2545,14 +2568,17 @@ namespace MinecraftTetris
 
             // 图标在左、文字在右。三列之后每格只剩 293 宽，图标要是单独占一行，
             // 一格就顶到 130 高，四行直接压到「返回」上；并排之后一格正好 26 + 52 = 78。
-            float pad = blockW > 0f ? blockW + Pg(10f) : 0f;
-            GUI.Label(new Rect(x + pad, y, w - pad, Pg(28f)), item.Title, _guideNameBig);
+            // 图标排到第二行时改成上下堆叠，见 MeasureGuideRow 里那段说明。
+            bool stack = rows > 1;
+            float pad = (!stack && blockW > 0f) ? blockW + Pg(10f) : 0f;
+            float textY = stack ? y + blockH + Pg(8f) : y;
+            GUI.Label(new Rect(x + pad, textY, w - pad, Pg(28f)), item.Title, _guideNameBig);
             // 说明高度按实际折行量给：固定高度在手机上要么裁掉第三行，
             // 要么压到下一项的图标上（用户截图里两种都出现了）
             string desc = WrapCjk(item.Desc, _guideDescBig, w - pad);
             float descW = WrappedWidth(desc, _guideDescBig);
             float descH = _guideDescBig.CalcHeight(new GUIContent(desc), descW);
-            GUI.Label(new Rect(x + pad, y + Pg(30f), descW, descH + Pg(4f)),
+            GUI.Label(new Rect(x + pad, textY + Pg(30f), descW, descH + Pg(4f)),
                 desc, _guideDescBig);
         }
 
