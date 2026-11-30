@@ -293,14 +293,14 @@
   },
   {
     "id": 43,
-    "name": "bedrock",
-    "cn": "基岩",
+    "name": "reinforced_concrete",
+    "cn": "钢筋混凝土",
     "tags": []
   },
   {
     "id": 44,
-    "name": "obsidian",
-    "cn": "黑曜石",
+    "name": "quenched_steel",
+    "cn": "淬火钢",
     "tags": []
   },
   {
@@ -410,5 +410,109 @@
     "tags": [
       "flammable"
     ]
+  },
+  {
+    "id": 59,
+    "name": "sponge",
+    "cn": "海绵",
+    "tags": []
+  },
+  {
+    "id": 60,
+    "name": "wet_sponge",
+    "cn": "湿海绵",
+    "tags": []
+  },
+  {
+    "id": 61,
+    "name": "observer",
+    "cn": "侦测器",
+    "tags": []
+  },
+  {
+    "id": 62,
+    "name": "pumpkin",
+    "cn": "南瓜",
+    "tags": []
+  },
+  {
+    "id": 63,
+    "name": "carved_pumpkin",
+    "cn": "雕纹南瓜",
+    "tags": []
+  },
+  {
+    "id": 64,
+    "name": "iron_block",
+    "cn": "铁块",
+    "tags": []
+  },
+  {
+    "id": 65,
+    "name": "copper_block",
+    "cn": "铜块",
+    "tags": []
+  },
+  {
+    "id": 66,
+    "name": "exposed_copper",
+    "cn": "斑驳铜块",
+    "tags": []
+  },
+  {
+    "id": 67,
+    "name": "weathered_copper",
+    "cn": "锈蚀铜块",
+    "tags": []
+  },
+  {
+    "id": 68,
+    "name": "oxidized_copper",
+    "cn": "氧化铜块",
+    "tags": []
+  },
+  {
+    "id": 69,
+    "name": "oak_log",
+    "cn": "橡木原木",
+    "tags": [
+      "flammable"
+    ]
+  },
+  {
+    "id": 70,
+    "name": "white_concrete_powder",
+    "cn": "白混凝土粉末",
+    "tags": [
+      "gravity"
+    ]
+  },
+  {
+    "id": 71,
+    "name": "gray_concrete_powder",
+    "cn": "灰混凝土粉末",
+    "tags": [
+      "gravity"
+    ]
+  },
+  {
+    "id": 72,
+    "name": "red_concrete_powder",
+    "cn": "红混凝土粉末",
+    "tags": [
+      "gravity"
+    ]
+  },
+  {
+    "id": 73,
+    "name": "sandstone",
+    "cn": "砂岩",
+    "tags": []
+  },
+  {
+    "id": 74,
+    "name": "basalt",
+    "cn": "玄武岩",
+    "tags": []
   }
 ]

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace MinecraftTetris
 {
@@ -290,7 +290,7 @@ namespace MinecraftTetris
         static readonly string[] MechLabels =
         {
             "TNT 爆炸", "接触点火", "沙子与沙砾下落", "原木长树叶", "水会流动",
-            "岩浆会流动", "结构方块还原", "基岩钉住不动", "防爆方块炸不掉", "玻璃被压碎",
+            "岩浆会流动", "结构方块还原", "锚点钉住不动", "防爆方块炸不掉", "玻璃被压碎",
             "雪与冰遇岩浆融化", "傀儡召唤", "木头羊毛树叶会着火", "海绵吸水",
             "侦测器点燃 TNT", "混凝土粉末受重力下落",
         };

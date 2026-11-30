@@ -1926,9 +1926,9 @@ namespace MinecraftTetris
             {
                 string n = BlockCatalog.Blocks[i].Name;
                 if (n == "stone") stoneId = i + 1;
-                else if (n == "obsidian") obsidianId = i + 1;
+                else if (n == "quenched_steel") obsidianId = i + 1;
                 else if (n == "crying_obsidian") cryingId = i + 1;
-                else if (n == "bedrock") bedrockId = i + 1;
+                else if (n == "reinforced_concrete") bedrockId = i + 1;
                 else if (n == "ancient_debris") debrisId = i + 1;
                 else if (n == "netherite_block") netheriteId = i + 1;
                 else if (n == "reinforced_deepslate") deepslateId = i + 1;

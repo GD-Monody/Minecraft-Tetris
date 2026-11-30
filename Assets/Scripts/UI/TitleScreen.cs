@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -1873,14 +1873,14 @@ namespace MinecraftTetris
                     Ids = new[] { BlockCatalog.WaterId },
                     Title = "水",
                     // 数字、英文两侧不留空格：IMGUI 只在这类空格处才断行
-                    Desc = "往低处和两边流，碰到源岩浆会凝固成黑曜石。"
+                    Desc = "往低处和两边流，碰到源岩浆会凝固成淬火钢。"
                         + "会浇灭旁边的火（木头还留着）。炸药上方有水时，它爆炸不会破坏任何方块。",
                 },
                 new GuideItem
                 {
                     Ids = new[] { BlockCatalog.LavaId },
                     Title = "岩浆",
-                    Desc = "流得比水慢；源岩浆碰到水凝固成黑曜石，流动的岩浆凝成圆石。"
+                    Desc = "流得比水慢；源岩浆碰到水凝固成淬火钢，流动的岩浆凝成圆石。"
                         + "炸药挨着岩浆会被点着。",
                 },
                 new GuideItem
@@ -1921,8 +1921,8 @@ namespace MinecraftTetris
                 },
                 new GuideItem
                 {
-                    Ids = new[] { BlockCatalog.BedrockId, BlockCatalog.FindId("obsidian") },
-                    Title = "基岩 / 黑曜石",
+                    Ids = new[] { BlockCatalog.BedrockId, BlockCatalog.FindId("quenched_steel") },
+                    Title = "钢筋混凝土 / 淬火钢",
                     Desc = "不随消除下落，也炸不掉。",
                 },
                 new GuideItem
@@ -1935,7 +1935,7 @@ namespace MinecraftTetris
                 {
                     Ids = new[] { BlockCatalog.SnowId, BlockCatalog.IceId },
                     Title = "雪 / 冰",
-                    Desc = "贴着岩浆（任意一面）就化成水，水再被岩浆烫成黑曜石。",
+                    Desc = "贴着岩浆（任意一面）就化成水，水再被岩浆烫成淬火钢。",
                 },
             };
         }

@@ -4,7 +4,7 @@ namespace MinecraftTetris
     public static class BlockCatalogData
     {
         public const int AtlasColumns = 18;
-        public const int AtlasRows = 10;
+        public const int AtlasRows = 13;
         public const int TilePadding = 1;
         public const int TilePixels = 16;
         public const int CellPixels = 18;
@@ -53,8 +53,8 @@ namespace MinecraftTetris
             "stained_red",
             "stained_blue",
             "crystal",
-            "bedrock",
-            "obsidian",
+            "reinforced_concrete",
+            "quenched_steel",
             "ice",
             "structure_block",
             "dye_red",
@@ -69,6 +69,22 @@ namespace MinecraftTetris
             "dye_gray",
             "dye_black",
             "dye_white",
+            "sponge",
+            "wet_sponge",
+            "observer",
+            "pumpkin",
+            "carved_pumpkin",
+            "iron_block",
+            "copper_block",
+            "exposed_copper",
+            "weathered_copper",
+            "oxidized_copper",
+            "oak_log",
+            "white_concrete_powder",
+            "gray_concrete_powder",
+            "red_concrete_powder",
+            "sandstone",
+            "basalt",
         };
 
         public static readonly string[] NamesZh =
@@ -115,8 +131,8 @@ namespace MinecraftTetris
             "红彩玻",
             "蓝彩玻",
             "水晶",
-            "基岩",
-            "黑曜石",
+            "钢筋混凝土",
+            "淬火钢",
             "冰",
             "结构方块",
             "红纸",
@@ -131,6 +147,22 @@ namespace MinecraftTetris
             "灰纸",
             "黑纸",
             "白纸",
+            "海绵",
+            "湿海绵",
+            "侦测器",
+            "南瓜",
+            "雕纹南瓜",
+            "铁块",
+            "铜块",
+            "斑驳铜块",
+            "锈蚀铜块",
+            "氧化铜块",
+            "橡木原木",
+            "白混凝土粉末",
+            "灰混凝土粉末",
+            "红混凝土粉末",
+            "砂岩",
+            "玄武岩",
         };
 
         public static readonly string[] Tags =
@@ -193,6 +225,22 @@ namespace MinecraftTetris
             "flammable",
             "flammable",
             "flammable",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "flammable",
+            "gravity",
+            "gravity",
+            "gravity",
+            "",
+            "",
         };
 
         public static readonly string[] SfxGroups =
@@ -240,7 +288,7 @@ namespace MinecraftTetris
             "glass",
             "crystal",
             "stone",
-            "stone",
+            "metal",
             "glass",
             "stone",
             "stone",
@@ -253,6 +301,22 @@ namespace MinecraftTetris
             "stone",
             "stone",
             "stone",
+            "stone",
+            "stone",
+            "sand",
+            "water",
+            "stone",
+            "grass",
+            "grass",
+            "metal",
+            "metal",
+            "metal",
+            "metal",
+            "metal",
+            "wood",
+            "sand",
+            "sand",
+            "sand",
             "stone",
             "stone",
         };
@@ -301,8 +365,8 @@ namespace MinecraftTetris
             117, 119, 118, 118, 118, 118,   // stained_red
             120, 122, 121, 121, 121, 121,   // stained_blue
             123, 125, 124, 124, 124, 124,   // crystal
-            126, 128, 127, 127, 127, 127,   // bedrock
-            129, 131, 130, 130, 130, 130,   // obsidian
+            126, 128, 127, 127, 127, 127,   // reinforced_concrete
+            129, 131, 130, 130, 130, 130,   // quenched_steel
             132, 134, 133, 133, 133, 133,   // ice
             135, 137, 136, 136, 136, 136,   // structure_block
             138, 140, 139, 139, 139, 139,   // dye_red
@@ -317,16 +381,32 @@ namespace MinecraftTetris
             165, 167, 166, 166, 166, 166,   // dye_gray
             168, 170, 169, 169, 169, 169,   // dye_black
             171, 173, 172, 172, 172, 172,   // dye_white
+            174, 176, 175, 175, 175, 175,   // sponge
+            177, 179, 178, 178, 178, 178,   // wet_sponge
+            180, 182, 181, 181, 181, 181,   // observer
+            183, 185, 184, 184, 184, 184,   // pumpkin
+            186, 188, 187, 187, 187, 187,   // carved_pumpkin
+            189, 191, 190, 190, 190, 190,   // iron_block
+            192, 194, 193, 193, 193, 193,   // copper_block
+            195, 197, 196, 196, 196, 196,   // exposed_copper
+            198, 200, 199, 199, 199, 199,   // weathered_copper
+            201, 203, 202, 202, 202, 202,   // oxidized_copper
+            204, 206, 205, 205, 205, 205,   // oak_log
+            207, 209, 208, 208, 208, 208,   // white_concrete_powder
+            210, 212, 211, 211, 211, 211,   // gray_concrete_powder
+            213, 215, 214, 214, 214, 214,   // red_concrete_powder
+            216, 218, 217, 217, 217, 217,   // sandstone
+            219, 221, 220, 220, 220, 220,   // basalt
         };
 
         public static readonly byte[] TransparentFlags =
         {
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         };
 
         public static readonly byte[] CutoutFlags =
         {
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         };
     }
 }

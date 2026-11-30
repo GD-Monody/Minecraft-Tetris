@@ -31,7 +31,9 @@ PAD = 1
 COLS = 18
 
 # ── 调色板（5 档：0 最亮 → 4 最暗；暗部偏冷、亮部偏暖）──────────────────
-STONE = [(152, 152, 160), (136, 136, 146), (120, 120, 132), (102, 104, 118), (86, 88, 104)]
+STONE = [(152, 152, 160), (136, 136, 146), (120, 120, 132), (102, 104, 118), (86, 88, 104),
+         # 第 6 档只给侦测器镜片用，比暗部再深一截
+         (58, 60, 74)]
 DIRT = [(172, 126, 82), (152, 106, 66), (130, 88, 54), (108, 70, 44), (86, 54, 38)]
 GRASS = [(122, 178, 80), (104, 158, 68), (86, 136, 56), (68, 114, 46), (52, 94, 38)]
 SAND = [(240, 224, 178), (226, 208, 158), (210, 190, 138), (192, 170, 118), (174, 150, 100)]
@@ -43,19 +45,43 @@ ACID = [(178, 208, 84), (158, 188, 72), (136, 166, 60), (112, 142, 50), (90, 116
 FUEL = [(214, 164, 76), (196, 148, 62), (176, 130, 50), (152, 110, 40), (126, 90, 32)]
 PAPER = [(238, 234, 226), (224, 218, 206), (208, 200, 186), (190, 180, 164), (170, 158, 142)]
 GLASSY = [(206, 234, 244), (188, 222, 236), (168, 206, 226), (146, 188, 214), (124, 168, 200)]
+# 透明玻璃专用：颜色接近无色，透不透明靠逐档 alpha 控制（见 GLASS_ALPHA）
+GLASS = [(250, 253, 255), (226, 242, 250), (204, 228, 240), (178, 206, 224), (146, 176, 198)]
 LEAF = [(118, 172, 96), (100, 152, 82), (84, 130, 68), (68, 108, 56), (52, 86, 46)]
 METAL = [(196, 200, 208), (176, 180, 190), (156, 160, 172), (134, 138, 152), (112, 116, 132)]
 SNOW = [(248, 250, 254), (240, 244, 250), (230, 236, 244), (218, 226, 238), (204, 214, 230)]
 
 
-BEDROCK = [(96, 96, 104), (78, 78, 88), (60, 60, 72), (44, 44, 56), (118, 116, 124)]
-OBSIDIAN = [(56, 44, 78), (46, 36, 66), (36, 28, 54), (28, 22, 44), (70, 58, 96)]
+BEDROCK = [(186, 188, 190), (164, 166, 170), (138, 140, 146), (110, 112, 120), (82, 84, 92)]
+OBSIDIAN = [(150, 158, 186), (112, 120, 152), (78, 84, 116), (52, 56, 84), (32, 34, 56)]
 ICE = [(188, 220, 244), (172, 208, 238), (154, 194, 230), (136, 180, 222), (210, 236, 250)]
-STRUCT = [(148, 150, 172), (124, 126, 152), (100, 102, 134), (78, 80, 114), (186, 190, 216)]
+STRUCT = [(238, 248, 255), (132, 208, 238), (46, 74, 108), (30, 50, 78), (16, 28, 46)]
+
+# ── 机制方块用的调色板（2026-11-30 补）────────────────────────────────
+SPONGE = [(232, 214, 146), (216, 196, 126), (196, 176, 110), (172, 152, 92), (146, 126, 74)]
+WET_SPONGE = [(150, 154, 122), (132, 138, 108), (114, 120, 92), (96, 102, 78), (78, 84, 64)]
+PUMPKIN = [(242, 178, 80), (228, 160, 68), (210, 140, 58), (186, 120, 50), (160, 100, 44),
+           # 第 6 档只给「雕纹」用：刻出来的洞得明显比暗部更黑，否则眼睛和嘴在 16px 下糊成噪点
+           (92, 52, 26)]
+IRON = [(226, 230, 236), (206, 210, 218), (184, 188, 198), (160, 164, 176), (136, 140, 152)]
+COPPER = [(234, 162, 114), (218, 144, 98), (198, 124, 84), (174, 104, 70), (148, 86, 58)]
+COPPER_EXPOSED = [(208, 158, 130), (190, 140, 114), (170, 122, 98), (148, 104, 84), (126, 88, 72)]
+COPPER_WEATHERED = [(152, 170, 148), (136, 152, 132), (120, 134, 116), (102, 116, 100), (86, 98, 84)]
+COPPER_OXIDIZED = [(126, 192, 170), (110, 174, 152), (94, 154, 134), (78, 132, 114), (64, 110, 96)]
+OAK = [(164, 128, 84), (146, 112, 72), (128, 96, 60), (108, 80, 50), (90, 66, 42)]
+CONC_WHITE = [(228, 228, 226), (212, 212, 210), (196, 196, 194), (178, 178, 176), (158, 158, 156)]
+CONC_GRAY = [(150, 152, 154), (136, 138, 140), (122, 124, 126), (106, 108, 110), (90, 92, 94)]
+CONC_RED = [(198, 98, 90), (182, 86, 80), (164, 76, 70), (144, 64, 60), (124, 54, 50)]
+SANDSTONE = [(238, 224, 182), (224, 208, 166), (208, 192, 150), (190, 172, 132), (172, 154, 114)]
+BASALT = [(98, 100, 110), (86, 88, 98), (74, 76, 86), (62, 64, 74), (50, 52, 62)]
+
 
 
 def m_structure(g):
-    """结构方块：亮边框 + 内场 + 四角暗标，一眼看出「这不是普通方块」。"""
+    """结构方块：亮边框 + 内场 + 四角暗标。
+
+    2026-11-30 起换成 m_structure2（带角标和发光核心），这里留作对照，不再被引用。
+    """
     for i in range(T):
         g[0][i] = g[T - 1][i] = 0
         g[i][0] = g[i][T - 1] = 0
@@ -356,6 +382,206 @@ def m_ash(g, rng):
     specks(g, 6, 1, rng)
 
 
+# ── 2026-11-30 补的机制方块笔触 ─────────────────────────────────────────
+
+def m_pores(g, rng):
+    """海绵：一堆孔洞。孔用最暗两档、孔口上方补一格高光，才有「凹进去」的感觉。"""
+    for _ in range(9):
+        cx, cy = rng.randrange(1, T - 1), rng.randrange(1, T - 1)
+        g[cy][cx] = 4
+        if rng.random() < 0.65 and cx + 1 < T:
+            g[cy][cx + 1] = 4
+        if rng.random() < 0.65 and cy + 1 < T:
+            g[cy + 1][cx] = 4
+        g[cy - 1][cx] = 0
+
+
+def m_observer(g):
+    """侦测器：方形镜片 + 外框 + 一点反光。远看是「一块带眼睛的暗石头」。"""
+    for y in range(3, T - 3):
+        for x in range(3, T - 3):
+            g[y][x] = 2
+    for y in range(4, T - 4):
+        for x in range(4, T - 4):
+            g[y][x] = 1
+    for y in range(5, T - 5):
+        for x in range(5, T - 5):
+            g[y][x] = 5
+    g[6][6] = 0          # 镜片反光
+    g[T - 4][T - 4] = 4  # 右下角螺丝
+
+
+def m_pumpkin_ribs(g):
+    """南瓜：竖棱。棱线压暗、棱间提亮，顶部再压一条亮边。"""
+    for x in (3, 7, 11):
+        for y in range(T):
+            g[y][x] = min(4, g[y][x] + 1)
+    for x in (5, 9, 13):
+        for y in range(1, T - 1):
+            g[y][x] = max(0, g[y][x] - 1)
+    for x in range(1, T - 1):
+        g[0][x] = 0
+
+
+def m_pumpkin_face(g):
+    """雕纹南瓜：南瓜棱 + 三角眼 + 锯齿嘴。
+
+    刻痕用调色板第 6 档（比暗部更黑），不这么干的话在 16px 下就是几粒噪点 ——
+    第一版用的第 5 档，放大看还行，实际贴到方块上完全看不出是张脸。
+    """
+    m_pumpkin_ribs(g)
+    for (ex, ey) in ((3, 4), (12, 4)):
+        for dy in range(4):
+            for dx in range(-dy, dy + 1):
+                x, y = ex + dx, ey + dy
+                if 0 <= x < T and 0 <= y < T:
+                    g[y][x] = 5
+    for x in range(3, 13):
+        y = 10 + (1 if (x // 2) % 2 else 0)
+        if y < T:
+            g[y][x] = 5
+            if y + 1 < T:
+                g[y + 1][x] = 5
+
+
+def m_bevel(g):
+    """金属块：内嵌一圈斜面 —— 左上提亮、右下压暗，四角各一颗铆钉。"""
+    for i in range(1, T - 1):
+        g[1][i] = max(0, g[1][i] - 1)
+        g[i][1] = max(0, g[i][1] - 1)
+        g[T - 2][i] = min(4, g[T - 2][i] + 1)
+        g[i][T - 2] = min(4, g[i][T - 2] + 1)
+    for (x, y) in ((3, 3), (T - 4, 3), (3, T - 4), (T - 4, T - 4)):
+        g[y][x] = 0
+
+
+def m_patina(g, rng):
+    """铜锈：亮暗两种斑点交错，做出「氧化斑驳」而不是均匀换色。"""
+    specks(g, 16, 0, rng)
+    specks(g, 14, 4, rng)
+    specks(g, 8, 1, rng)
+
+
+def m_sandstone(g):
+    """砂岩：横向层理，一道压暗一道提亮。"""
+    for y in range(T):
+        if y % 5 == 1:
+            for x in range(T):
+                g[y][x] = min(4, g[y][x] + 1)
+        elif y % 5 == 3:
+            for x in range(T):
+                g[y][x] = max(0, g[y][x] - 1)
+
+
+def m_basalt(g):
+    """玄武岩：竖向柱状节理，缝每隔四像素一条，中间断开几格避免「栅栏感」。"""
+    for x in range(2, T - 1, 4):
+        for y in range(T):
+            if (y + x) % 7 < 5:
+                g[y][x] = min(4, g[y][x] + 1)
+    for x in range(4, T - 1, 4):
+        for y in range(0, T, 3):
+            g[y][x] = max(0, g[y][x] - 1)
+
+
+def m_structure2(g):
+    """结构方块：深蓝底 + 近白四角角标 + 中间一块发光核心。
+
+    为什么这么画：整张表其它方块都是「材质」（噪点、条纹、节理），只有它是
+    「绘图板上的选区框」—— 几何图形在满屏噪点里最扎眼，这是它能当记忆点的原因。
+    旧版只是亮边框 + 四角暗标，和普通石板没拉开距离（2026-11-30 用户反馈）。
+    """
+    for y in range(T):
+        for x in range(T):
+            g[y][x] = 2
+
+    for i in range(T):                       # 外框
+        g[0][i] = g[T - 1][i] = 4
+        g[i][0] = g[i][T - 1] = 4
+
+    for k in range(1, 5):                    # 四个角标，1px 粗的 L
+        g[1][k] = g[k][1] = 0
+        g[1][T - 1 - k] = g[k][T - 2] = 0
+        g[T - 2][k] = g[T - 1 - k][1] = 0
+        g[T - 2][T - 1 - k] = g[T - 1 - k][T - 2] = 0
+
+    for y in range(6, 10):                   # 发光核心
+        for x in range(6, 10):
+            g[y][x] = 0
+    for y in range(7, 9):
+        for x in range(7, 9):
+            g[y][x] = 1
+
+    for (x, y) in ((6, 7), (6, 8), (9, 7), (9, 8), (7, 6), (8, 6), (7, 9), (8, 9)):
+        g[y][x] = 1                          # 核心四边的刻度
+
+
+def m_glass_pane(g):
+    """玻璃：中间几乎全透，只留一圈边和两道斜向反光。
+
+    以前是整格 150 alpha 的淡青色块，贴在方块上像一块磨砂塑料。
+    真正的玻璃靠「边框 + 反光」表达存在感，body 越透明越像玻璃。
+    """
+    for y in range(T):
+        for x in range(T):
+            g[y][x] = 2
+
+    for i in range(T):                       # 外框：不透明的那一圈
+        g[0][i] = g[T - 1][i] = 4
+        g[i][0] = g[i][T - 1] = 4
+    for i in range(1, T - 1):                # 内圈淡边
+        g[1][i] = 3
+        g[i][1] = 3
+
+    for k in range(7):                       # 主反光：斜 45°，不跨到对面，免得两块面叠成 X
+        x, y = 3 + k, 11 - k
+        if 0 <= x < T and 0 <= y < T:
+            g[y][x] = 0
+    for k in range(4):                       # 副反光：和主反光平行，弱一档
+        x, y = 8 + k, 11 - k
+        if 0 <= x < T and 0 <= y < T:
+            g[y][x] = 1
+
+
+def m_rebar(g, rng):
+    """钢筋混凝土：混凝土骨料 + 一道横筋、一道竖筋。
+
+    别画成完整井字：四格均分的网格在 16px 下会读成「瓷砖 / 巧克力」，
+    少画一半反而更像浇筑面里露出来的钢筋。
+    """
+    for y in range(T):
+        for x in range(T):
+            g[y][x] = 2
+    specks(g, 26, 3, rng)
+    specks(g, 16, 1, rng)
+    specks(g, 6, 4, rng)
+    for x in range(T):                       # 横筋
+        g[5][x] = 4
+        g[6][x] = 3
+    for y in range(T):                       # 竖筋
+        g[y][10] = 4
+        g[y][11] = 3
+    for (x, y) in ((10, 5), (10, 6), (11, 5), (11, 6)):
+        g[y][x] = 0                          # 绑扎点的亮头
+
+
+def m_quench(g, rng):
+    """淬火钢：斜向的青蓝回火带 + 细碎冷光，硬而冷。"""
+    for y in range(T):
+        for x in range(T):
+            g[y][x] = 2
+    for y in range(T):
+        for x in range(T):
+            d = (x - y) % 7
+            if d == 0:
+                g[y][x] = 1
+            elif d == 3:
+                g[y][x] = 3
+    specks(g, 10, 4, rng)
+    specks(g, 6, 0, rng)
+
+
+
 MOTIFS = {
     "grass_side": m_grass_side, "grass_top": m_grass_top,
     "log_side": m_log_side, "log_top": m_log_top,
@@ -364,6 +590,13 @@ MOTIFS = {
     "hazard": m_hazard, "explosive": m_explosive, "fuse": m_fuse,
     "leaf": m_leaf, "glass_border": m_glass_border, "crystal": m_crystal,
     "glow": m_glow, "foil": m_foil, "snow": m_snow, "ash": m_ash,
+    # 2026-11-30：机制方块
+    "pores": m_pores, "observer": m_observer, "pumpkin_ribs": m_pumpkin_ribs,
+    "pumpkin_face": m_pumpkin_face, "bevel": m_bevel, "patina": m_patina,
+    "sandstone": m_sandstone, "basalt": m_basalt,
+    # 2026-11-30：结构方块 / 玻璃 / 两个改名方块的专属笔触
+    "structure2": m_structure2, "glass_pane": m_glass_pane,
+    "rebar": m_rebar, "quench": m_quench,
 }
 
 # ── 方块表（和 blocks.json 一一对应）────────────────────────────────────
@@ -426,7 +659,11 @@ BLOCKS = [
       210),
     B("wax_paper", "蜡纸", "", [(236, 228, 206), (224, 216, 194), (212, 202, 182), (198, 188, 168), (184, 174, 156)],
       190),
-    B("glass", "玻璃", "", GLASSY, 150, marks={"side": "glass_border", "top": "glass_border", "bottom": "glass_border"}),
+    # 玻璃：逐档 alpha —— 反光最实（196）、中间几乎全透（88）、边框居中（168）。
+    # max 压在 200 以内是有意的：生成器把「min<120 且 max>200」判成镂空（alpha test），
+    # 那样中间的低 alpha 会被整块裁掉，玻璃直接变成空框
+    B("glass", "玻璃", "", GLASS, [150, 120, 56, 42, 200],
+      marks={"side": "glass_pane", "top": "glass_pane", "bottom": "glass_pane"}),
     B("frosted", "磨砂玻璃", "", GLASSY, 165),
     B("stained_red", "红彩玻", "", [(226, 148, 148), (210, 132, 132), (192, 116, 118), (172, 100, 104), (152, 84, 90)],
       150, marks={"side": "glass_border", "top": "glass_border", "bottom": "glass_border"}),
@@ -434,17 +671,68 @@ BLOCKS = [
       150, marks={"side": "glass_border", "top": "glass_border", "bottom": "glass_border"}),
     B("crystal", "水晶", "glow", [(160, 220, 218), (144, 202, 202), (128, 182, 186), (112, 162, 168), (96, 142, 150)],
       220, marks={"side": "crystal", "top": "crystal", "bottom": "crystal"}),
-    B("bedrock", "基岩", "", BEDROCK, marks={"side": "ash", "top": "ash", "bottom": "ash"}),
-    B("obsidian", "黑曜石", "", OBSIDIAN, marks={"side": "ash", "top": "ash", "bottom": "ash"}),
+    # 两个「炸不掉」的方块改成现实里真抗爆的材料，名字也不再借 MC 的：
+    #   钢筋混凝土 —— 消除时钉在原地（重、砸不动），现实里是抗爆结构的骨架；
+    #   淬火钢     —— 抗爆，且岩浆遇水急冷正好是「淬火」，产物就顺势叫这个。
+    B("reinforced_concrete", "钢筋混凝土", "", BEDROCK,
+      marks={"side": "rebar", "top": "rebar", "bottom": "rebar"}, sfx="stone"),
+    B("quenched_steel", "淬火钢", "", OBSIDIAN,
+      marks={"side": "quench", "top": "quench", "bottom": "quench"}, sfx="metal"),
     B("ice", "冰", "", ICE, 190, marks={"side": "ice", "top": "ice", "bottom": "ice"}),
     B("structure_block", "结构方块", "", STRUCT,
-      marks={"side": "structure", "top": "structure", "bottom": "structure"}),
+      marks={"side": "structure2", "top": "structure2", "bottom": "structure2"}),
 ]
 for dye, hue in DYE_HUES.items():
     cn = {"red": "红", "orange": "橙", "yellow": "黄", "green": "绿", "teal": "青",
           "blue": "蓝", "purple": "紫", "pink": "粉", "brown": "棕",
           "gray": "灰", "black": "黑", "white": "白"}[dye[4:]]
     BLOCKS.append(B(dye, cn + "纸", "flammable", dye_palette(hue)))
+
+
+# ── 2026-11-30：补回机制方块 ───────────────────────────────────────────
+# 换皮肤时整张表按「材质」重做了一遍，MC 专属的机制方块被去掉了，但代码里的玩法
+# 一直留着（只是找不到方块，自动休眠）。补回来就自动醒：
+#   pumpkin / carved_pumpkin + iron_block / copper_* → Golem.cs 的傀儡召唤
+#   observer                                        → Observer.cs 的点火
+#   sponge / wet_sponge                             → Sponge.cs 的吸水
+#   *_concrete_powder                               → Gravity.cs 的混凝土下落
+#   oak_log                                         → 傀儡退场时用的碎屑粒子
+#
+# 一律追加在表尾：方块编号会被写进存档，插在中间会让旧存档整体错位。
+
+BLOCKS.extend([
+    B("sponge", "海绵", "", SPONGE,
+      marks={"side": "pores", "top": "pores", "bottom": "pores"}, sfx="sand"),
+    B("wet_sponge", "湿海绵", "", WET_SPONGE,
+      marks={"side": "pores", "top": "pores", "bottom": "pores"}, sfx="water"),
+    B("observer", "侦测器", "", STONE,
+      marks={"side": "observer", "top": "plain", "bottom": "plain"}, sfx="stone"),
+    B("pumpkin", "南瓜", "", PUMPKIN,
+      marks={"side": "pumpkin_ribs", "top": "pumpkin_ribs", "bottom": "pumpkin_ribs"},
+      sfx="grass"),
+    B("carved_pumpkin", "雕纹南瓜", "", PUMPKIN,
+      marks={"side": "pumpkin_face", "top": "pumpkin_ribs", "bottom": "pumpkin_ribs"},
+      sfx="grass"),
+    B("iron_block", "铁块", "", IRON,
+      marks={"side": "bevel", "top": "bevel", "bottom": "bevel"}, sfx="metal"),
+    B("copper_block", "铜块", "", COPPER,
+      marks={"side": "bevel", "top": "bevel", "bottom": "bevel"}, sfx="metal"),
+    B("exposed_copper", "斑驳铜块", "", COPPER_EXPOSED,
+      marks={"side": "patina", "top": "patina", "bottom": "patina"}, sfx="metal"),
+    B("weathered_copper", "锈蚀铜块", "", COPPER_WEATHERED,
+      marks={"side": "patina", "top": "patina", "bottom": "patina"}, sfx="metal"),
+    B("oxidized_copper", "氧化铜块", "", COPPER_OXIDIZED,
+      marks={"side": "patina", "top": "patina", "bottom": "patina"}, sfx="metal"),
+    B("oak_log", "橡木原木", "flammable", OAK,
+      marks={"side": "log_side", "top": "log_top", "bottom": "log_top"}, sfx="wood"),
+    B("white_concrete_powder", "白混凝土粉末", "gravity", CONC_WHITE, sfx="sand"),
+    B("gray_concrete_powder", "灰混凝土粉末", "gravity", CONC_GRAY, sfx="sand"),
+    B("red_concrete_powder", "红混凝土粉末", "gravity", CONC_RED, sfx="sand"),
+    B("sandstone", "砂岩", "", SANDSTONE,
+      marks={"side": "sandstone", "top": "sandstone", "bottom": "sandstone"}, sfx="stone"),
+    B("basalt", "玄武岩", "", BASALT,
+      marks={"side": "basalt", "top": "basalt", "bottom": "basalt"}, sfx="stone"),
+])
 
 
 # 音效组：没在 B() 里单独指定的走这张表（组名必须出现在 BlockSfxData.Groups 里）
@@ -460,7 +748,15 @@ SFX = {
     "foil": "metal", "paper_roll": "wood", "kraft_tape": "wood", "wax_paper": "wood",
     "glass": "glass", "frosted": "glass", "stained_red": "glass",
     "stained_blue": "glass", "crystal": "crystal",
-    "bedrock": "stone", "structure_block": "stone", "obsidian": "stone", "ice": "glass",
+    "reinforced_concrete": "stone", "structure_block": "stone",
+    "quenched_steel": "metal", "ice": "glass",
+    # 机制方块（B() 里也写了同样的值，这里留一份方便对照）
+    "sponge": "sand", "wet_sponge": "water", "observer": "stone",
+    "pumpkin": "grass", "carved_pumpkin": "grass",
+    "iron_block": "metal", "copper_block": "metal", "exposed_copper": "metal",
+    "weathered_copper": "metal", "oxidized_copper": "metal", "oak_log": "wood",
+    "white_concrete_powder": "sand", "gray_concrete_powder": "sand",
+    "red_concrete_powder": "sand", "sandstone": "stone", "basalt": "stone",
 }
 
 # ── 组装 ────────────────────────────────────────────────────────────────
@@ -495,14 +791,20 @@ def make_face(spec, which, salt):
                 fn2(g, rng)
             else:
                 fn2(g)
-        edges(g, which)
+        # 自带完整构图（选区框 / 玻璃边）的图案不补边：edges 会改掉顶行和底行，
+        # 把刚画好的边框弄断
+        if mark not in ("structure2", "glass_pane"):
+            edges(g, which)
 
     img = Image.new("RGBA", (T, T), (0, 0, 0, 0))
     p = px(img)
     for y in range(T):
         for x in range(T):
             r, gg, b = pal[g[y][x]]
-            p[x, y] = (r, gg, b, alpha)
+            # alpha 可以是单个数字，也可以是「按调色板档位给的一串」：
+            # 玻璃要「亮的反光不透明、中间几乎全透」，只能逐档控制
+            a = alpha[g[y][x]] if isinstance(alpha, (list, tuple)) else alpha
+            p[x, y] = (r, gg, b, a)
     return img
 
 

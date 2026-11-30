@@ -74,11 +74,12 @@ namespace MinecraftTetris
         public static readonly BlockDef[] Blocks = BuildBlocks();
 
         /// <summary>
-        /// 基岩的编号（0 = 表里没这个方块）。消除时它钉在原地不跟着下落，
+        /// 锚点方块的编号（钢筋混凝土，0 = 表里没这个方块）。消除时它钉在原地不跟着下落，
         /// 但自己所在的那一行被消掉时照样消失。
+        /// 属性名沿用 BedrockId 是为了少动调用方；方块表里的名字已经换掉了（去 IP）。
         /// 声明在 Blocks 之后：静态字段按文本顺序初始化，放前面会读到还没建好的表。
         /// </summary>
-        public static readonly int BedrockId = FindId("bedrock");
+        public static readonly int BedrockId = FindId("reinforced_concrete");
 
         /// <summary>结构方块的编号（0 = 表里没这个方块）。落定时记住构造，被消时还原。</summary>
         public static readonly int StructureId = FindId("structure_block");
@@ -147,16 +148,15 @@ namespace MinecraftTetris
         }
 
         /// <summary>
-        /// TNT 炸不掉的方块。原版里这些的爆炸抗性高到 TNT 威力（4）打不动：
-        /// 基岩和三种命令方块是 3600000，黑曜石、哭泣的黑曜石、远古残骸、下界合金块、
-        /// 强化深板岩是 1200。
+        /// TNT 炸不掉的方块：钢筋混凝土（抗爆结构）和淬火钢（装甲材料）。
+        /// 名字换成了现实里真抗爆的材料，机制不变 —— 这两样在表里就是「炸不动」的角色。
         ///
-        /// 没把结构方块列进来：它的抗性在原版也是 3600000，但在这里它是要被炸掉才有戏的
-        /// 游戏道具（TNT 是它的两个触发点之一），炸不动就废了一半。
+        /// 没把结构方块列进来：这里它是要被炸掉才有戏的游戏道具
+        /// （TNT 是它的触发点之一），炸不动就废了一半。
         /// </summary>
         static readonly string[] BlastProofNames =
         {
-            "bedrock", "obsidian",
+            "reinforced_concrete", "quenched_steel",
         };
 
         static bool[] _blastProof;

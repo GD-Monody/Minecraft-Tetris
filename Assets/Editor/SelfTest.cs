@@ -529,7 +529,8 @@ namespace MinecraftTetris.EditorTools
             }
 
             // 方块材质表 + 图集格子范围
-            Check("方块材质表: " + BlockCatalog.Blocks.Length + " 种（去 IP 版是 58 块）", BlockCatalog.Blocks.Length >= 50);
+            Check("方块材质表: " + BlockCatalog.Blocks.Length + " 种（去 IP 版 58 块 + 2026-11-30 补回的 16 种机制方块）",
+                  BlockCatalog.Blocks.Length >= 58);
             int badTiles = 0;
             for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
             {
@@ -733,7 +734,7 @@ namespace MinecraftTetris.EditorTools
             Check("石头 -> 石头音", groupOf("stone") == "stone");
             Check("沙子 -> 沙子音", groupOf("sand") == "sand");
             Check("炸药 -> 草的音（原版 TNT 就挂在草组）", groupOf("explosive") == "grass");
-            Check("黑曜石 -> 石头音", groupOf("obsidian") == "stone");
+            Check("淬火钢 -> 金属音", groupOf("quenched_steel") == "metal");
             Check("水 -> 水声", groupOf("water") == "water");
             Check("岩浆 -> 岩浆声", groupOf("lava") == "lava");
             Check("酸借水声", groupOf("acid") == "water");
@@ -910,7 +911,20 @@ namespace MinecraftTetris.EditorTools
             }
             Check("抽 3000 块能同时抽到雪块和冰", sawSnow && sawIce);
 
-            // 南瓜头补发机制（MC 傀儡系统）在 Substrata 表里没有对应方块，休眠，测试一并移除。
+            // 南瓜头：2026-11-30 补回方块表之后，傀儡系统重新启用。
+            // 南瓜头必须单独定期发 —— 埋在七十多分之一的普通池里，一套摆法永远凑不齐。
+            int pumpkinPool = BlockCatalog.CarvedPumpkinId > 0
+                ? BlockCatalog.CarvedPumpkinId : BlockCatalog.PumpkinId;
+            Check("方块表里有南瓜头（傀儡系统醒着）", pumpkinPool > 0);
+            Check("南瓜头不在普通池和特殊池里（单独按块数发）",
+                pumpkinPool > 0 &&
+                System.Array.IndexOf(BlockPools.Normal, pumpkinPool) < 0 &&
+                System.Array.IndexOf(BlockPools.Special, pumpkinPool) < 0);
+            Random.InitState(20261130);
+            bool sawPumpkin = false;
+            for (int i = 0; i < 3000 && !sawPumpkin; i++)
+                sawPumpkin = BlockPools.NextRandomId() == pumpkinPool;
+            Check("抽 3000 块能抽到南瓜头", sawPumpkin);
 
             int stoneId = 1;
             for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
@@ -1082,12 +1096,12 @@ namespace MinecraftTetris.EditorTools
             Tnt.Reset();
             Fluids.Reset();
 
-            // 炸不掉的方块：基岩和黑曜石
+            // 炸不掉的方块：钢筋混凝土和淬火钢
             int bedrockForBlast = BlockCatalog.BedrockId;
-            int obsidianId = BlockCatalog.FindId("obsidian");
-            Check("基岩和黑曜石都在方块表里", bedrockForBlast > 0 && obsidianId > 0);
-            Check("基岩炸不掉", BlockCatalog.IsBlastProof(bedrockForBlast));
-            Check("黑曜石炸不掉", BlockCatalog.IsBlastProof(obsidianId));
+            int obsidianId = BlockCatalog.FindId("quenched_steel");
+            Check("钢筋混凝土和淬火钢都在方块表里", bedrockForBlast > 0 && obsidianId > 0);
+            Check("钢筋混凝土炸不掉", BlockCatalog.IsBlastProof(bedrockForBlast));
+            Check("淬火钢炸不掉", BlockCatalog.IsBlastProof(obsidianId));
             Check("普通方块炸得掉", !BlockCatalog.IsBlastProof(stoneId));
             Check("空格子不算炸不掉", !BlockCatalog.IsBlastProof(0));
 
@@ -1199,10 +1213,11 @@ namespace MinecraftTetris.EditorTools
 
             GameSettings.SetMech(GameSettings.MechKind.LeafGrow, leafGrowWas);
 
-            // 基岩：消除时钉在原地不跟着下落，但自己被消掉时照样消失
+            // 锚点方块（钢筋混凝土）：消除时钉在原地不跟着下落，但自己被消掉时照样消失
             int bedrockId = BlockCatalog.BedrockId;
-            Check("方块表里有基岩", bedrockId > 0 && BlockCatalog.Of(bedrockId).Name == "bedrock");
-            Check("基岩不算重力方块（不会自己塌）", !Gravity.IsFalling(bedrockId));
+            Check("方块表里有钢筋混凝土",
+                  bedrockId > 0 && BlockCatalog.Of(bedrockId).Name == "reinforced_concrete");
+            Check("钢筋混凝土不算重力方块（不会自己塌）", !Gravity.IsFalling(bedrockId));
 
             // 行消：底层铺满，左列第 1 格是基岩、上面压两块石头；右列一样高但没有基岩
             var gBed = new Grid(5, 7, 1);
@@ -1547,7 +1562,7 @@ namespace MinecraftTetris.EditorTools
                 string bn = BlockCatalog.Blocks[i].Name;
                 if (bn == "sand") mechSand = i + 1;
                 else if (bn == "log") mechLog = i + 1;
-                else if (bn == "obsidian") mechObsidian = i + 1;
+                else if (bn == "quenched_steel") mechObsidian = i + 1;
             }
 
             // TNT 爆炸与接触点火
@@ -1695,12 +1710,39 @@ namespace MinecraftTetris.EditorTools
                 Glass.Crush(gGlassOff) == 0 && gGlassOff.Get(2, 0, 0) == glassId);
             GameSettings.SetMech(GameSettings.MechKind.GlassCrush, true);
 
-            // ---------- 侦测器（MC 专属，Substrata 里休眠）----------
-            Check("侦测器已随 MC 表移除（玩法休眠）", BlockCatalog.ObserverId == 0);
+            // ---------- 侦测器（2026-11-30 补回方块后重新启用）----------
+            Check("方块表里有侦测器", BlockCatalog.ObserverId > 0);
 
-            // ---------- 混凝土（MC 专属，Substrata 里休眠）----------
-            // 新表没有混凝土粉末，ConcreteFall 开关闲置；受重力的就是沙/粉尘/砾石/盐那一组
-            Check("混凝土粉末已随 MC 表移除", BlockCatalog.FindId("white_concrete_powder") == 0);
+            var gObs = new Grid(5, 4, 1);
+            gObs.Set(2, 0, 0, Tnt.TntId);
+            gObs.Set(2, 1, 0, BlockCatalog.ObserverId);
+            int obsFired = Observer.IgniteTntBelow(gObs);
+            Check("侦测器底面压着 TNT 就点着它", obsFired == 1 && Tnt.FuseProgress(2, 0, 0) >= 0f);
+
+            var gObsMiss = new Grid(5, 4, 1);
+            gObsMiss.Set(2, 0, 0, Tnt.TntId);
+            gObsMiss.Set(1, 1, 0, BlockCatalog.ObserverId);   // 斜上方，激发面没贴着
+            Check("没贴住激发面就不点", Observer.IgniteTntBelow(gObsMiss) == 0);
+
+            // ---------- 混凝土粉末（2026-11-30 补回）----------
+            int powderId = BlockCatalog.FindId("white_concrete_powder");
+            Check("方块表里有混凝土粉末且带 gravity 标签",
+                  powderId > 0 && BlockCatalog.HasTag(powderId, "gravity"));
+
+            var gPowder = new Grid(3, 4, 1);
+            gPowder.Set(1, 3, 0, powderId);
+            GameSettings.SetMech(GameSettings.MechKind.SandFall, false);
+            GameSettings.SetMech(GameSettings.MechKind.ConcreteFall, true);
+            bool powderFell = Gravity.Settle(gPowder);
+            Check("混凝土开关开着时粉末会掉", powderFell && gPowder.Get(1, 0, 0) == powderId);
+
+            var gPowder2 = new Grid(3, 4, 1);
+            gPowder2.Set(1, 3, 0, powderId);
+            GameSettings.SetMech(GameSettings.MechKind.ConcreteFall, false);
+            Check("关掉混凝土开关粉末就不掉",
+                  !Gravity.Settle(gPowder2) && gPowder2.Get(1, 3, 0) == powderId);
+            // 两个开关都要拨回开：后面的雪块坍塌用例靠沙子的重力结算
+            GameSettings.SetMech(GameSettings.MechKind.ConcreteFall, true);
             GameSettings.SetMech(GameSettings.MechKind.SandFall, true);
 
             var gGlassStack = new Grid(5, 6, 1);
@@ -2057,9 +2099,54 @@ namespace MinecraftTetris.EditorTools
                   fireFlat.vertexCount == 8 && Mathf.Abs(flatY - 0.5f) < 0.001f);
             Check("埋在方块堆里就一片都不画", GridView.BuildFireMesh(0).vertexCount == 0);
 
-            // ---------- 海绵（MC 专属，Substrata 里休眠）----------
-            Check("海绵已随 MC 表移除（吸水玩法休眠）",
-                  Sponge.SpongeId <= 0 && Sponge.WetSpongeId <= 0);
+            // ---------- 海绵（2026-11-30 补回方块后重新启用）----------
+            Check("方块表里有海绵和湿海绵", Sponge.SpongeId > 0 && Sponge.WetSpongeId > 0);
+
+            // 水是记在 Fluids 那一层的（格子本身是空的），所以水要用 SetAmount 灌，
+            // 不能 grid.Set 成水方块 —— 那样海绵会把这一格当成实心方块，绕不过去。
+            var gSponge = new Grid(7, 3, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gSponge);
+            gSponge.Set(3, 1, 0, Sponge.SpongeId);
+            for (int x = 0; x < 7; x++)
+                Fluids.SetAmount(x, 0, 0, Fluids.MaxAmount, Fluids.WaterId);
+            Sponge.Reset();
+            int soaked = Sponge.SoakAll(gSponge);
+            Check("海绵把周围的水吸干并变成湿海绵",
+                  soaked > 0 && gSponge.Get(3, 1, 0) == Sponge.WetSpongeId);
+            Check("吸过的位置不再留水", Fluids.AmountAt(3, 0, 0) == 0);
+
+            GameSettings.SetMech(GameSettings.MechKind.SpongeSoak, false);
+            var gSponge2 = new Grid(7, 3, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gSponge2);
+            gSponge2.Set(3, 1, 0, Sponge.SpongeId);
+            for (int x = 0; x < 7; x++)
+                Fluids.SetAmount(x, 0, 0, Fluids.MaxAmount, Fluids.WaterId);
+            Sponge.Reset();
+            Check("关掉海绵开关就不吸水",
+                  Sponge.SoakAll(gSponge2) == 0 && gSponge2.Get(3, 1, 0) == Sponge.SpongeId);
+            GameSettings.SetMech(GameSettings.MechKind.SpongeSoak, true);
+
+            // ---------- 傀儡召唤（2026-11-30 补回南瓜 / 铁块 / 铜块后重新启用）----------
+            Check("傀儡要的四样方块都在表里",
+                  BlockCatalog.CarvedPumpkinId > 0 && BlockCatalog.IronBlockId > 0 &&
+                  BlockCatalog.CopperBlockId > 0 && BlockCatalog.SnowId > 0);
+
+            var gGolem = new Grid(7, 6, 1);
+            Golem.Reset();
+            int golemHead = BlockCatalog.CarvedPumpkinId > 0
+                ? BlockCatalog.CarvedPumpkinId : BlockCatalog.PumpkinId;
+            gGolem.Set(1, 0, 0, BlockCatalog.SnowId);
+            gGolem.Set(1, 1, 0, BlockCatalog.SnowId);
+            gGolem.Set(1, 2, 0, golemHead);                    // 雪傀儡：两格雪 + 南瓜头
+            gGolem.Set(3, 0, 0, BlockCatalog.CopperBlockId);
+            gGolem.Set(3, 1, 0, golemHead);                    // 铜傀儡：一格铜 + 南瓜头
+            gGolem.Set(5, 0, 0, 1);
+            gGolem.Set(5, 1, 0, golemHead);                    // 对照：下面压石头，不该有动静
+            int summoned = Golem.Check(gGolem, null);
+            Check("雪傀儡和铜傀儡各召出一个，压石头的那个不算", summoned == 2);
+            Golem.Reset();
 
             // 拨回全开，别把开关状态留给玩家
             for (int i = 0; i < GameSettings.MechCount; i++)

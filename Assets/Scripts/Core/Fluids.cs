@@ -65,7 +65,7 @@ namespace MinecraftTetris
         {
             _waterId = FindByName("water");
             _lavaId = FindByName("lava");
-            _obsidianId = FindByName("obsidian");
+            _obsidianId = FindByName("quenched_steel");
             _cobbleId = FindByName("cobble");
             Debug.Log("[fluids] water=" + _waterId + " lava=" + _lavaId
                 + " obsidian=" + _obsidianId + " cobblestone=" + _cobbleId);
