@@ -358,7 +358,11 @@ def ui_fizz(n, seed):
 
 
 def ui_levelup(n, seed):
-    """消多行：四个黑键上行，比得分更长更重。"""
+    """消多行：四个黑键上行，比得分更长更重。
+
+    2026-11-30 试过整体降八度压弦，用户听下来觉得原来的更好，已恢复。
+    单行那一版（ui_pickup）才是嫌尖的那个。
+    """
     notes = ["C#5", "F#5", "A#5", "C#6"]
     x = np.zeros(n)
     step = int(SR * 0.072)
@@ -373,18 +377,28 @@ def ui_levelup(n, seed):
 
 
 def ui_pickup(n, seed):
-    """得分：三个黑键快速上行。"""
-    notes = ["C#6", "F#6", "A#6"]
-    delays = (0.0, 0.052, 0.100)
+    """单行消除：升级音（C#5 F#5 A#5 C#6）的「缩写版」。
+
+    同一套黑键、同一个上行手势，只取前三个音、间隔更短、尾巴更干 ——
+    听感上是同一句话说得轻一点，不是另换一件乐器。
+
+    旧版是 C#6/F#6/A#6（1109~1865Hz），比升级音还高一个八度：消一行反而比消四行
+    更扎耳。2026-11-30 用户反馈「只消一行那个太尖」，改成现在这样。
+    """
+    notes = ["C#5", "F#5", "A#5"]
     x = np.zeros(n)
-    for i, (name, dl) in enumerate(zip(notes, delays)):
-        off = int(SR * dl)
-        seg = min(int(SR * 0.38), n - off)
+    step = int(SR * 0.058)
+    for i, name in enumerate(notes):
+        off = i * step
+        seg = min(int(SR * 0.34), n - off)
         if seg <= 0:
-            continue
-        d = pn(BK[name], seg / SR, 0.22 - i * 0.03, seed + i * 17, 0.46, brightness=1.15)
-        x[off:off + seg] += d[:seg] * (0.9 - i * 0.1)
-    return norm(x, 0.5)
+            break
+        d = pn(BK[name], seg / SR, 0.18, seed + i * 17, 0.40, brightness=0.95)[:seg]
+        # 长度按实际取到的样本数截：pn 内部按 int(SR*dur) 取整，可能比 seg 少一个，
+        # 直接 += d[:seg] 会因为形状差 1 报 broadcast 错误
+        x[off:off + d.shape[0]] += d * (0.92 - i * 0.09)
+    x = lowpass(x, 5600)          # 削掉合成器尾部那层空气感，跟升级音保持同一色温
+    return norm(x, 0.46)
 
 
 # 名字 -> (函数, 时长)：文件名与 SfxPlayer 里的硬编码路径保持一致
@@ -405,7 +419,7 @@ UI = {
     "tnt_fuse": (ui_fuse, 0.80),
     "fizz": (ui_fizz, 0.36),
     "levelup": (ui_levelup, 0.60),
-    "pickup_xp": (ui_pickup, 0.50),
+    "pickup_xp": (ui_pickup, 0.44),
 }
 
 
