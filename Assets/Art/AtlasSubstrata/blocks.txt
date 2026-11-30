@@ -72,3 +72,6 @@ gray_concrete_powder
 red_concrete_powder
 sandstone
 basalt
+slag
+lime
+riveted_plate

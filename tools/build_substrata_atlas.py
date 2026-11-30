@@ -75,6 +75,12 @@ CONC_RED = [(198, 98, 90), (182, 86, 80), (164, 76, 70), (144, 64, 60), (124, 54
 SANDSTONE = [(238, 224, 182), (224, 208, 166), (208, 192, 150), (190, 172, 132), (172, 154, 114)]
 BASALT = [(98, 100, 110), (86, 88, 98), (74, 76, 86), (62, 64, 74), (50, 52, 62)]
 
+# 2026-11-30 晚：可燃材质重做 + 两种新重力方块 + 铆接钢板
+PLANK_WOOD = [(198, 156, 108), (180, 140, 94), (160, 122, 80), (140, 104, 66), (118, 86, 54)]
+SLAG = [(236, 146, 88), (128, 122, 118), (104, 98, 96), (80, 76, 76), (58, 56, 58)]
+LIME = [(248, 246, 238), (238, 234, 224), (226, 220, 208), (210, 202, 188), (192, 182, 166)]
+RIVET = [(202, 208, 218), (176, 182, 194), (148, 154, 168), (116, 122, 136), (86, 92, 106)]
+
 
 
 def m_structure(g):
@@ -222,15 +228,26 @@ def m_log_top(g, rng):
                 g[y][x] = 3 if ring % 4 == 3 else 2
 
 
-def m_plank(g):
-    """木板：横缝 + 每行错开的竖缝（之前竖缝没错开，看着像华夫饼）。"""
-    joints = [3, 9, 5, 12]
-    for row, y0 in enumerate((1, 6, 11)):
+def m_plank(g, rng):
+    """木板：横向长板 + 木纹。
+
+    原来每段中间还画竖缝、而且错开，两条拼起来就是一面砖墙 —— 远看像砖，
+    自然读不出「木头」。木板只要横缝，竖缝最多一道，纹理顺着板子走。
+
+    2026-11-30 晚改：加 rng 参数，木纹要随机长短才像木头。
+    """
+    for y in range(T):
         for x in range(T):
-            g[y0 - 1][x] = 4
-        for x in range(joints[row], T, 7):
-            for y in range(y0, min(y0 + 4, T)):
-                g[y][x] = 4
+            g[y][x] = 2
+    for y0 in (5, 10):                       # 两道横缝
+        for x in range(T):
+            g[y0][x] = 4
+            g[y0 - 1][x] = 1 if x % 5 else 2
+    for _ in range(12):                      # 木纹：沿横向的短线
+        y = rng.choice([1, 2, 3, 7, 8, 9, 12, 13, 14])
+        x0 = rng.randrange(T)
+        for k in range(rng.randrange(3, 9)):
+            g[y][(x0 + k) % T] = 3
 
 
 def m_brick(g):
@@ -581,6 +598,82 @@ def m_quench(g, rng):
     specks(g, 6, 0, rng)
 
 
+def m_paper(g, rng):
+    """纸张：横向纤维 + 一道折痕。
+
+    原来只有一层均匀颗粒，白得跟石板/雪一个样 —— 用户说「看不出是易燃品」，
+    根子就在这里：纸的特征是纤维和折痕，不是噪点。
+    """
+    for y in range(T):
+        for x in range(T):
+            g[y][x] = 2
+    for _ in range(28):                      # 纤维：一像素高的短横线
+        y = rng.randrange(T)
+        x0 = rng.randrange(T)
+        tone = 1 if rng.random() < 0.62 else 0
+        for k in range(rng.randrange(2, 7)):
+            g[y][(x0 + k) % T] = tone
+    for k in range(T - 3):                   # 折痕：一侧亮、一侧暗
+        x, y = 3 + k, 2 + k // 2
+        if x < T and y < T - 1:
+            g[y][x] = 0
+            g[y + 1][x] = 3
+
+
+def m_cardboard(g, rng):
+    """板纸：细密的瓦楞点阵 + 上下压暗的切口。"""
+    for y in range(T):
+        for x in range(T):
+            g[y][x] = 2
+    for y in range(1, T - 1):
+        for x in range(2, T - 2, 3):
+            # 明暗差收窄一档：3/1 的对比在 16px 下看着像织布，2/1 才像压扁的瓦楞
+            g[y][x] = 2 if (y % 4) < 2 else 1
+    for x in range(T):
+        g[0][x] = 3
+        g[T - 1][x] = 4
+
+
+def m_corrugated(g):
+    """瓦楞纸：明显的竖向波浪。
+
+    原来借的是 log_side（木纹竖线），远看就是一块木头，所以才「不像易燃品」。
+    """
+    for y in range(T):
+        shift = 1 if math.sin(y * 0.9) > 0 else 0
+        for x in range(T):
+            g[y][x] = 1 if ((x + shift) % 4) < 2 else 3
+    for x in range(T):
+        g[0][x] = 2
+        g[T - 1][x] = 4
+
+
+def m_rivets(g):
+    """铆接钢板：中间一道拼缝，四周一圈铆钉（每颗带一格投影）。"""
+    for y in range(T):
+        for x in range(T):
+            g[y][x] = 2
+    for x in range(T):                       # 拼缝
+        g[7][x] = 4
+        g[8][x] = 1
+    for (x, y) in ((2, 2), (7, 2), (12, 2), (2, 6), (12, 6),
+                   (2, 13), (7, 13), (12, 13)):
+        g[y][x] = 0                          # 铆钉头
+        if y + 1 < T:
+            g[y + 1][x] = 4                  # 投影
+
+
+def m_slag(g, rng):
+    """矿渣：冷灰底上散几点余温的橙红，像刚出炉的炉渣。"""
+    for y in range(T):
+        for x in range(T):
+            g[y][x] = 2
+    specks(g, 16, 3, rng)
+    specks(g, 10, 4, rng)
+    for _ in range(7):                       # 余温
+        g[rng.randrange(T)][rng.randrange(T)] = 0
+
+
 
 MOTIFS = {
     "grass_side": m_grass_side, "grass_top": m_grass_top,
@@ -597,6 +690,9 @@ MOTIFS = {
     # 2026-11-30：结构方块 / 玻璃 / 两个改名方块的专属笔触
     "structure2": m_structure2, "glass_pane": m_glass_pane,
     "rebar": m_rebar, "quench": m_quench,
+    # 2026-11-30 晚：可燃材质 + 两种重力方块 + 铆接钢板
+    "paper": m_paper, "cardboard": m_cardboard, "corrugated": m_corrugated,
+    "rivets": m_rivets, "slag": m_slag,
 }
 
 # ── 方块表（和 blocks.json 一一对应）────────────────────────────────────
@@ -625,7 +721,7 @@ BLOCKS = [
     B("grass", "草", "", DIRT, marks={"top": "grass_top", "side": "grass_side"}),
     B("clay", "黏土", "", [(186, 148, 122), (170, 134, 108), (154, 120, 96), (138, 106, 84), (122, 92, 72)], sfx="gravel"),
     B("mud", "泥", "", [(118, 96, 74), (104, 84, 64), (90, 72, 56), (76, 60, 48), (62, 48, 40)], sfx="gravel"),
-    B("gravel", "砾石", "", GRAVEL),
+    B("gravel", "砾石", "gravity", GRAVEL),
     B("ash", "灰", "", [(122, 120, 118), (110, 108, 106), (98, 96, 96), (86, 84, 86), (74, 72, 76)],
       marks={"side": "ash", "top": "ash"}),
     B("sand", "沙", "gravity", SAND),
@@ -638,11 +734,14 @@ BLOCKS = [
     B("fuel", "燃料", "flammable,liquid", FUEL, 238, marks={"side": "fuel", "top": "fuel", "bottom": "fuel"}),
     B("glow", "辉光液", "glow", [(252, 236, 176), (246, 224, 152), (238, 208, 128), (226, 188, 104), (212, 168, 84)],
       240, marks={"side": "glow", "top": "glow", "bottom": "glow"}),
-    B("paper_kraft", "纸张", "flammable", PAPER),
-    B("cardboard", "板纸", "flammable", [(206, 178, 136), (192, 164, 122), (178, 150, 110), (162, 134, 96), (146, 118, 84)], sfx="wood"),
+    B("paper_kraft", "纸张", "flammable", PAPER,
+      marks={"side": "paper", "top": "paper", "bottom": "paper"}),
+    B("cardboard", "板纸", "flammable", [(206, 178, 136), (192, 164, 122), (178, 150, 110), (162, 134, 96), (146, 118, 84)],
+      marks={"side": "cardboard", "top": "cardboard", "bottom": "cardboard"}, sfx="wood"),
     B("corrugated", "瓦楞纸", "flammable", [(190, 164, 126), (176, 150, 114), (162, 136, 102), (148, 122, 90), (134, 108, 78)],
-      marks={"side": "log_side"}),
-    B("plank", "木板", "flammable", LOG, marks={"side": "plank", "top": "plank", "bottom": "plank"}),
+      marks={"side": "corrugated", "top": "corrugated", "bottom": "corrugated"}),
+    B("plank", "木板", "flammable", PLANK_WOOD,
+      marks={"side": "plank", "top": "plank", "bottom": "plank"}),
     B("log", "原木", "flammable", LOG, marks={"side": "log_side", "top": "log_top", "bottom": "log_top"}),
     B("leaf", "叶", "flammable", LEAF, 240, marks={"side": "leaf", "top": "leaf"}),
     B("hazard", "警示板", "", [(238, 190, 96), (222, 174, 84), (204, 156, 72), (186, 138, 62), (168, 120, 52)],
@@ -674,7 +773,7 @@ BLOCKS = [
     # 两个「炸不掉」的方块改成现实里真抗爆的材料，名字也不再借 MC 的：
     #   钢筋混凝土 —— 消除时钉在原地（重、砸不动），现实里是抗爆结构的骨架；
     #   淬火钢     —— 抗爆，且岩浆遇水急冷正好是「淬火」，产物就顺势叫这个。
-    B("reinforced_concrete", "钢筋混凝土", "", BEDROCK,
+    B("reinforced_concrete", "钢筋混凝土", "anchor", BEDROCK,
       marks={"side": "rebar", "top": "rebar", "bottom": "rebar"}, sfx="stone"),
     B("quenched_steel", "淬火钢", "", OBSIDIAN,
       marks={"side": "quench", "top": "quench", "bottom": "quench"}, sfx="metal"),
@@ -732,6 +831,12 @@ BLOCKS.extend([
       marks={"side": "sandstone", "top": "sandstone", "bottom": "sandstone"}, sfx="stone"),
     B("basalt", "玄武岩", "", BASALT,
       marks={"side": "basalt", "top": "basalt", "bottom": "basalt"}, sfx="stone"),
+    # 2026-11-30 晚：再补两种重力方块 + 一个「钉住」的铆接钢板
+    B("slag", "矿渣", "gravity", SLAG,
+      marks={"side": "slag", "top": "slag", "bottom": "slag"}, sfx="gravel"),
+    B("lime", "石灰粉", "gravity", LIME, sfx="sand"),
+    B("riveted_plate", "铆接钢板", "anchor", RIVET,
+      marks={"side": "rivets", "top": "rivets", "bottom": "rivets"}, sfx="metal"),
 ])
 
 
@@ -757,6 +862,7 @@ SFX = {
     "weathered_copper": "metal", "oxidized_copper": "metal", "oak_log": "wood",
     "white_concrete_powder": "sand", "gray_concrete_powder": "sand",
     "red_concrete_powder": "sand", "sandstone": "stone", "basalt": "stone",
+    "slag": "gravel", "lime": "sand", "riveted_plate": "metal",
 }
 
 # ── 组装 ────────────────────────────────────────────────────────────────

@@ -139,12 +139,14 @@ namespace MinecraftTetris
         }
 
         /// <summary>
-        /// 这一格是不是「消除时不下落」的锚点方块（目前只有基岩）。
-        /// 设置里关掉「基岩钉住不动」之后，基岩和普通方块一样跟着走。
+        /// 这一格是不是「消除时不下落」的锚点方块（钢筋混凝土、铆接钢板）。
+        /// 判定走 anchor 标签 —— 以前写死比 BedrockId，加第二种钉子就得改一处判定，
+        /// 标签化之后往方块表里加一条就行。
+        /// 设置里关掉「锚点钉住不动」之后，它们和普通方块一样跟着走。
         /// </summary>
         public static bool IsAnchor(int blockId)
         {
-            return blockId > 0 && blockId == BedrockId && GameSettings.BedrockAnchors;
+            return blockId > 0 && HasTag(blockId, "anchor") && GameSettings.BedrockAnchors;
         }
 
         /// <summary>

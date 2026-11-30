@@ -1219,6 +1219,28 @@ namespace MinecraftTetris.EditorTools
                   bedrockId > 0 && BlockCatalog.Of(bedrockId).Name == "reinforced_concrete");
             Check("钢筋混凝土不算重力方块（不会自己塌）", !Gravity.IsFalling(bedrockId));
 
+            // 第二种钉子：铆接钢板。锚点判定改成走 anchor 标签，加方块不用改判定代码
+            int rivetId = BlockCatalog.FindId("riveted_plate");
+            Check("方块表里有铆接钢板", rivetId > 0);
+            Check("铆接钢板也是锚点（钉住不下落）",
+                  rivetId > 0 && BlockCatalog.IsAnchor(rivetId));
+
+            var gRivet = new Grid(5, 6, 1);
+            for (int x = 0; x < 5; x++)
+                gRivet.Set(x, 0, 0, stoneId);
+            gRivet.Set(0, 1, 0, rivetId);
+            gRivet.Set(0, 2, 0, stoneId);
+            gRivet.ClearFullRows();
+            Check("铆接钢板消行时同样钉住，上面那块被托着",
+                  gRivet.Get(0, 1, 0) == rivetId && gRivet.Get(0, 2, 0) == stoneId);
+
+            // 受重力的方块由 gravity 标签决定。砾石以前漏了标签 —— 规则页写着「砾石会掉」，
+            // 实际不掉；这一轮补上，另外新加了矿渣和石灰粉两种。
+            Check("砾石 / 矿渣 / 石灰粉都受重力",
+                  Gravity.IsFalling(BlockCatalog.GravelId) &&
+                  Gravity.IsFalling(BlockCatalog.FindId("slag")) &&
+                  Gravity.IsFalling(BlockCatalog.FindId("lime")));
+
             // 行消：底层铺满，左列第 1 格是基岩、上面压两块石头；右列一样高但没有基岩
             var gBed = new Grid(5, 7, 1);
             for (int x = 0; x < 5; x++)

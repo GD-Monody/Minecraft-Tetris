@@ -75,7 +75,9 @@
     "id": 13,
     "name": "gravel",
     "cn": "砾石",
-    "tags": []
+    "tags": [
+      "gravity"
+    ]
   },
   {
     "id": 14,
@@ -295,7 +297,9 @@
     "id": 43,
     "name": "reinforced_concrete",
     "cn": "钢筋混凝土",
-    "tags": []
+    "tags": [
+      "anchor"
+    ]
   },
   {
     "id": 44,
@@ -514,5 +518,29 @@
     "name": "basalt",
     "cn": "玄武岩",
     "tags": []
+  },
+  {
+    "id": 75,
+    "name": "slag",
+    "cn": "矿渣",
+    "tags": [
+      "gravity"
+    ]
+  },
+  {
+    "id": 76,
+    "name": "lime",
+    "cn": "石灰粉",
+    "tags": [
+      "gravity"
+    ]
+  },
+  {
+    "id": 77,
+    "name": "riveted_plate",
+    "cn": "铆接钢板",
+    "tags": [
+      "anchor"
+    ]
   }
 ]

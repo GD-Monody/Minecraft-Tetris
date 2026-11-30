@@ -85,6 +85,9 @@ namespace MinecraftTetris
             "red_concrete_powder",
             "sandstone",
             "basalt",
+            "slag",
+            "lime",
+            "riveted_plate",
         };
 
         public static readonly string[] NamesZh =
@@ -163,6 +166,9 @@ namespace MinecraftTetris
             "红混凝土粉末",
             "砂岩",
             "玄武岩",
+            "矿渣",
+            "石灰粉",
+            "铆接钢板",
         };
 
         public static readonly string[] Tags =
@@ -179,7 +185,7 @@ namespace MinecraftTetris
             "",
             "",
             "",
-            "",
+            "gravity",
             "",
             "gravity",
             "gravity",
@@ -209,7 +215,7 @@ namespace MinecraftTetris
             "",
             "",
             "glow",
-            "",
+            "anchor",
             "",
             "",
             "",
@@ -241,6 +247,9 @@ namespace MinecraftTetris
             "gravity",
             "",
             "",
+            "gravity",
+            "gravity",
+            "anchor",
         };
 
         public static readonly string[] SfxGroups =
@@ -319,6 +328,9 @@ namespace MinecraftTetris
             "sand",
             "stone",
             "stone",
+            "gravel",
+            "sand",
+            "metal",
         };
 
         public static readonly int[] FaceTiles =
@@ -397,16 +409,19 @@ namespace MinecraftTetris
             213, 215, 214, 214, 214, 214,   // red_concrete_powder
             216, 218, 217, 217, 217, 217,   // sandstone
             219, 221, 220, 220, 220, 220,   // basalt
+            222, 224, 223, 223, 223, 223,   // slag
+            225, 227, 226, 226, 226, 226,   // lime
+            228, 230, 229, 229, 229, 229,   // riveted_plate
         };
 
         public static readonly byte[] TransparentFlags =
         {
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         };
 
         public static readonly byte[] CutoutFlags =
         {
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         };
     }
 }
