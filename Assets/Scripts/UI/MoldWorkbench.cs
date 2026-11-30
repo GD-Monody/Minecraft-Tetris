@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -61,7 +61,13 @@ namespace MinecraftTetris
         const float DefaultPitch = 40f;
 
         /// <summary>编辑器里模具长什么样（游戏里它跟普通方块一样随机取材质）。</summary>
-        const string EditorBlock = "crystal";
+        /// <remarks>
+        /// 2026-11-30：原来是 crystal（青绿水晶），在浅色建造台里偏暗、发灰，用户嫌「暗淡」。
+        /// 试过 lamp（太浅、糊成一片）和 riveted_plate（偏灰），最后选蓝纸 dye_blue ——
+        /// 库里最正的蓝色，饱和度高，在白底建造台上最跳。不用 stained_blue：它是半透明玻璃，
+        /// 白底上会淡成一层蓝雾。
+        /// </remarks>
+        const string EditorBlock = "dye_blue";
 
         /// <summary>提示行显示多久。</summary>
         const float HintSeconds = 1.8f;

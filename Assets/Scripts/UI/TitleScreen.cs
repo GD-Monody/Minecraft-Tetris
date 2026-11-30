@@ -144,6 +144,8 @@ namespace MinecraftTetris
         GUIStyle _guideDescBig;
         GUIStyle _guideNoteBig;
         GUIStyle _guideKeyBig;
+        /// <summary>机制行右边那枚「开 / 关」胶囊的字。</summary>
+        GUIStyle _chipBig;
         Texture2D _btnNormal;
         Texture2D _btnHover;
         Texture2D _btnActive;
@@ -1270,15 +1272,11 @@ namespace MinecraftTetris
             for (int i = 0; i < GameSettings.MechCount; i++)
             {
                 GameSettings.MechKind kind = (GameSettings.MechKind)i;
-                bool on = GameSettings.Mech(kind);
-                string label = GameSettings.MechLabel(kind) + (on ? "：开" : "：关");
-
                 float y = i * stepH - _mechScroll.y;
                 if (y + stepH < 0f || y > viewH)      // 看不见的不画，省一点开销
                     continue;
 
-                if (TutBtn(new Rect(0f, y, colW, rowH), label, _btnBig))
-                    GameSettings.SetMech(kind, !on);
+                DrawMechRow(new Rect(0f, y, colW, rowH), kind);
             }
             GUI.EndGroup();
 
@@ -1308,6 +1306,100 @@ namespace MinecraftTetris
             if (TutBtn(new Rect(panel.x + (w - bw) * 0.5f, panel.y + h - Pg(wide ? 50f : 74f),
                         bw, Pg(wide ? 36f : 44f)), "返回", _btnBig))
                 GoPage(SettingsPage.Play, true);
+        }
+
+        /// <summary>机制行左边那枚图标用哪块方块。下标和 GameSettings.MechKind 一一对应。</summary>
+        static readonly string[] MechIconNames =
+        {
+            "explosive",              // TNT 爆炸
+            "lava",                   // 接触点火
+            "sand",                   // 沙子与沙砾下落
+            "leaf",                   // 原木长树叶
+            "water",                  // 水会流动
+            "lava",                   // 岩浆会流动
+            "structure_block",        // 结构方块还原
+            "reinforced_concrete",    // 锚点钉住不动
+            "quenched_steel",         // 防爆方块炸不掉
+            "glass",                  // 玻璃被压碎
+            "snow",                   // 雪与冰遇岩浆融化
+            "carved_pumpkin",         // 傀儡召唤
+            "plank",                  // 木头会着火
+            "sponge",                 // 海绵吸水
+            "observer",               // 侦测器点燃 TNT
+            "white_concrete_powder",  // 混凝土受重力
+        };
+
+        static int MechIconId(GameSettings.MechKind kind)
+        {
+            int i = (int)kind;
+            string name = (i >= 0 && i < MechIconNames.Length) ? MechIconNames[i] : null;
+            int id = string.IsNullOrEmpty(name) ? 0 : BlockCatalog.IdOf(name);
+            return id > 0 ? id : 1;
+        }
+
+        /// <summary>
+        /// 一行机制开关：卡片底 + 方块图标 + 左对齐的名称 + 右侧开/关胶囊。
+        ///
+        /// 以前每行是一颗整宽的按钮，文字居中、状态挤在名字后面（「TNT 爆炸：开」），
+        /// 十几种排下来像一张表格，和标题页、规则页的设计语言脱节。
+        /// 现在先用图标说清「管的是哪种方块」，状态单独做成胶囊，扫一眼就知道哪些开着。
+        /// </summary>
+        void DrawMechRow(Rect r, GameSettings.MechKind kind)
+        {
+            bool on = GameSettings.Mech(kind);
+            string label = GameSettings.MechLabel(kind);
+
+            Rect card = new Rect(r.x, r.y + Pg(3f), r.width, r.height - Pg(6f));
+            bool hover = card.Contains(Event.current.mousePosition);
+
+            DrawRect(card, on ? UiSkin.ButtonFill : UiSkin.StripFill);
+            // 左侧竖条：开着就是实色，关着仅在悬停时亮一下 —— 冻结在列首，扫一眼就知道哪些开着
+            if (on)
+                DrawRect(new Rect(card.x, card.y, Pg(3f), card.height), UiSkin.Accent);
+            else if (hover)
+                DrawRect(new Rect(card.x, card.y, Pg(3f), card.height), UiSkin.AccentSoft);
+
+            float icon = Mathf.Min(card.height - Pg(10f), Pg(30f));
+            DrawBlockIcon(new Rect(card.x + Pg(10f), card.y + (card.height - icon) * 0.5f, icon, icon),
+                          MechIconId(kind));
+
+            float chipW = Pg(48f);
+            float chipH = Mathf.Min(card.height - Pg(12f), Pg(24f));
+            Rect chip = new Rect(card.xMax - chipW - Pg(10f), card.y + (card.height - chipH) * 0.5f,
+                                 chipW, chipH);
+            // 关着的时候不能用 StripFill 当底：亮色主题下它就是白色，胶囊会整个消失（截图里只剩一个「关」字）
+            if (on)
+            {
+                DrawRect(chip, UiSkin.Accent);
+            }
+            else
+            {
+                Color dim = UiSkin.TextDim;
+                DrawRect(chip, new Color(dim.r, dim.g, dim.b, 0.14f));
+                Color edge = UiSkin.PanelBorder;
+                DrawRect(new Rect(chip.x, chip.y, chip.width, 1f), edge);
+                DrawRect(new Rect(chip.x, chip.yMax - 1f, chip.width, 1f), edge);
+                DrawRect(new Rect(chip.x, chip.y, 1f, chip.height), edge);
+                DrawRect(new Rect(chip.xMax - 1f, chip.y, 1f, chip.height), edge);
+            }
+
+            float textX = card.x + Pg(10f) + icon + Pg(12f);
+            GUI.Label(new Rect(textX, card.y, chip.x - textX - Pg(10f), card.height),
+                      label, _guideNameBig);
+
+            Color prev = GUI.contentColor;
+            GUI.contentColor = on ? Color.white : UiSkin.TextDim;
+            GUI.Label(chip, on ? "开" : "关", _chipBig);
+            GUI.contentColor = prev;
+
+            // 整行都是热区。被教程锁住时点不动，但样式照画（和 TutBtn 的约定一致）
+            if (GUI.Button(r, GUIContent.none, GUIStyle.none))
+            {
+                if (Tutorial.Allows(label))
+                    GameSettings.SetMech(kind, !on);
+                else
+                    LockedClick(r);
+            }
         }
 
         void DrawSettingsKeys()
@@ -1864,9 +1956,11 @@ namespace MinecraftTetris
                 new GuideItem
                 {
                     Ids = new[] { BlockCatalog.SandId, BlockCatalog.DustId,
-                                  BlockCatalog.GravelId, BlockCatalog.SaltId },
+                                  BlockCatalog.GravelId, BlockCatalog.SaltId,
+                                  BlockCatalog.FindId("slag"), BlockCatalog.FindId("lime") },
                     Title = "重力方块",
-                    Desc = "沙、粉尘、砾石、盐下面是空的就往下掉，被炸出的弹坑会自己填平。",
+                    Desc = "沙、粉尘、砾石、盐、矿渣、石灰粉下面是空的就往下掉，"
+                        + "被炸出的弹坑会自己填平。混凝土粉末另算，开关在第 3 栏。",
                 },
                 new GuideItem
                 {
@@ -1921,9 +2015,16 @@ namespace MinecraftTetris
                 },
                 new GuideItem
                 {
-                    Ids = new[] { BlockCatalog.BedrockId, BlockCatalog.FindId("quenched_steel") },
-                    Title = "钢筋混凝土 / 淬火钢",
-                    Desc = "不随消除下落，也炸不掉。",
+                    Ids = new[] { BlockCatalog.BedrockId, BlockCatalog.FindId("riveted_plate") },
+                    Title = "锚点方块",
+                    Desc = "钢筋混凝土、铆接钢板：消除时钉在原地不跟着下落，上面的方块被它托住；"
+                        + "它自己所在的行被消掉时照样消失。",
+                },
+                new GuideItem
+                {
+                    Ids = new[] { BlockCatalog.FindId("quenched_steel") },
+                    Title = "防爆方块",
+                    Desc = "淬火钢：TNT 炸不掉，只在设置里关掉「防爆方块炸不掉」时才炸得动。",
                 },
                 new GuideItem
                 {
@@ -3214,6 +3315,8 @@ namespace MinecraftTetris
             _guideNoteBig.wordWrap = false;
             _guideKeyBig = MakeStylePx(Fg(19), UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Bold);
             _guideKeyBig.wordWrap = false;
+            _chipBig = MakeStylePx(Fg(15), Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            _chipBig.wordWrap = false;
             _btnBig = new GUIStyle(_btnStyle);
             // 电脑上按钮字号单独放大一档：18 号在 940 宽的面板里偏小，
             // 手机（含横屏）沿用原值，那边的面板本来就窄
