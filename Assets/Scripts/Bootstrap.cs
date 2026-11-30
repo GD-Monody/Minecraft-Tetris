@@ -1723,19 +1723,21 @@ namespace MinecraftTetris
             if (_loop == null || _view == null)
                 return;
 
+            // 方块名按 Substrata 的表来。这里以前还写着 oak_planks / white_wool / oak_leaves
+            // （MC 的名字），换表之后一个都查不到，这个测试场景其实一直没跑起来。
             int planksId = 0, woolId = 0, leavesId = 0, stoneId = 0;
             for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
             {
                 string n = BlockCatalog.Blocks[i].Name;
-                if (n == "oak_planks") planksId = i + 1;
-                else if (n == "white_wool") woolId = i + 1;
-                else if (n == "oak_leaves") leavesId = i + 1;
+                if (n == "plank") planksId = i + 1;
+                else if (n == "cardboard") woolId = i + 1;   // 顶替羊毛：同样是可燃的薄片
+                else if (n == "leaf") leavesId = i + 1;
                 else if (n == "stone") stoneId = i + 1;
             }
 
             if (planksId <= 0 || woolId <= 0 || leavesId <= 0 || stoneId <= 0 || Fluids.LavaId <= 0)
             {
-                Debug.Log("[firetest] 方块表里缺木板 / 羊毛 / 树叶 / 石头 / 岩浆");
+                Debug.Log("[firetest] 方块表里缺木板 / 板纸 / 树叶 / 石头 / 岩浆");
                 return;
             }
 
