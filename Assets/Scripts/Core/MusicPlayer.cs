@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace MinecraftTetris
@@ -38,13 +38,17 @@ namespace MinecraftTetris
             "Music/substrata_07", "Music/substrata_08", "Music/substrata_09",
             "Music/substrata_10", "Music/substrata_11", "Music/substrata_12",
             "Music/substrata_13", "Music/substrata_14",
+            // 2026-12-01 自己用 D://music 的谱面引擎做的三首里的两首游戏曲
+            "Music/substrata_15", "Music/substrata_16",
         };
 
         // 菜单曲目前只有一首（CC0 曲库里够长又合适的就这一首），
         // 随机池只有一首时效果等同单曲循环，换素材时往这里加即可。
         public static readonly string[] MenuTrackPaths =
         {
-            "Music/menu_01",
+            // menu_02 是谱面引擎做的（72bpm、A 小调、pad + epiano + bell），
+            // 原 menu_01 留着没删，想换回来改这一行就行
+            "Music/menu_02",
         };
 
         AudioSource _src;
