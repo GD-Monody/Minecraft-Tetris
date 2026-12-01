@@ -2091,12 +2091,17 @@ namespace MinecraftTetris
             if (_view != null)
                 _view.RefreshAll();
 
-            // 被酸吃掉的方块撒一把自己的碎块（和消行同一个系统，只是量少一点）
             if (_particles != null)
             {
+                // 被酸吃掉的方块撒一把自己的碎块（和消行同一个系统，只是量少一点）
                 System.Collections.Generic.List<Fluids.Corrosion> eaten = Fluids.LastCorroded;
                 for (int i = 0; i < eaten.Count; i++)
                     _particles.EmitCell(eaten[i].X, eaten[i].Y, eaten[i].Z, eaten[i].BlockId, 2);
+
+                // 液体之间的反应（稀释 / 蒸干 / 燃油烧起来）也撒一点
+                System.Collections.Generic.List<Fluids.Flash> flashes = Fluids.LastFlashes;
+                for (int i = 0; i < flashes.Count; i++)
+                    _particles.EmitCell(flashes[i].X, flashes[i].Y, flashes[i].Z, flashes[i].BlockId, 3);
             }
         }
 

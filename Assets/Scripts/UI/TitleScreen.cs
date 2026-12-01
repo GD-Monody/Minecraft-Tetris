@@ -1964,28 +1964,31 @@ namespace MinecraftTetris
                     Ids = new[] { BlockCatalog.WaterId },
                     Title = "水",
                     // 数字、英文两侧不留空格：IMGUI 只在这类空格处才断行
-                    Desc = "往低处和两边流，碰到源岩浆会凝固成淬火钢。会浇灭旁边的火（木头还留着）。",
+                    Desc = "往低处和两边流，碰到源岩浆会凝固成淬火钢。会浇灭旁边的火（木头还留着）。"
+                        + "酸遇水会被冲淡，整格变成水。",
                 },
                 new GuideItem
                 {
                     Ids = new[] { BlockCatalog.LavaId },
                     Title = "岩浆",
                     Desc = "流得比水慢；源岩浆碰到水凝固成淬火钢，流动的岩浆凝成圆石。"
-                        + "炸药挨着岩浆会被点着。",
+                        + "炸药挨着岩浆会被点着。酸遇岩浆会被蒸干，留下玄武岩；"
+                        + "燃料挨着岩浆会立刻烧起来。",
                 },
                 new GuideItem
                 {
                     Ids = new[] { BlockCatalog.AcidId },
                     Title = "酸",
                     Desc = "流动性和水一样，贴着方块就一点点把它吃掉；"
-                        + "钢筋混凝土、铆接钢板、淬火钢这三样它啃不动。",
+                        + "钢筋混凝土、铆接钢板、淬火钢这三样它啃不动。"
+                        + "遇水被冲淡成水，遇岩浆被蒸干，遇燃料则是猛烈燃烧。",
                 },
                 new GuideItem
                 {
                     Ids = new[] { BlockCatalog.FindId("fuel") },
                     Title = "燃料",
                     Desc = "琥珀色的可燃液体：流动性和水一样，但火会顺着液面蔓延，"
-                        + "别把它引到炸药旁边。",
+                        + "别把它引到炸药旁边。挨着岩浆或酸会立刻烧起来，连烧一片。",
                 },
                 new GuideItem
                 {
@@ -2034,6 +2037,13 @@ namespace MinecraftTetris
                     Ids = new[] { BlockCatalog.SnowId, BlockCatalog.IceId },
                     Title = "雪 / 冰",
                     Desc = "贴着岩浆（任意一面）就化成水，水再被岩浆烫成淬火钢。",
+                },
+                new GuideItem
+                {
+                    Ids = new int[0],
+                    Title = "液体的化学特性",
+                    Desc = "水、岩浆、酸、燃料之间会发生反应。这些反应只在「流动」时生效："
+                        + "关掉设置里对应的流动开关，它们会固化成普通方块，不再腐蚀、稀释或燃烧。",
                 },
             };
         }

@@ -846,6 +846,71 @@ namespace MinecraftTetris.EditorTools
             Check("关掉开关酸就不腐蚀", gAcidOff.Get(1, 0, 0) == 1);
             GameSettings.SetMech(GameSettings.MechKind.AcidFlow, corrodeWas);
 
+            // ---------- 液体之间的化学反应（2026-12-01）----------
+            // 四种液体的流动开关默认是关的（新玩家进来是纯俄罗斯方块），
+            // 关着的时候它们会被固化成普通方块，反应根本不会发生 —— 这里先全打开
+            bool wfWas = GameSettings.Mech(GameSettings.MechKind.WaterFlow);
+            bool lfWas = GameSettings.Mech(GameSettings.MechKind.LavaFlow);
+            bool afWas = GameSettings.Mech(GameSettings.MechKind.AcidFlow);
+            bool ffWas = GameSettings.Mech(GameSettings.MechKind.FuelFlow);
+            GameSettings.SetMech(GameSettings.MechKind.WaterFlow, true);
+            GameSettings.SetMech(GameSettings.MechKind.LavaFlow, true);
+            GameSettings.SetMech(GameSettings.MechKind.AcidFlow, true);
+            GameSettings.SetMech(GameSettings.MechKind.FuelFlow, true);
+
+            int acidIdC = Fluids.AcidId, fuelIdC = Fluids.FuelId;
+            int basaltIdC = BlockCatalog.FindId("basalt");
+
+            var gDilute = new Grid(2, 1, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gDilute);
+            Fluids.SetAmount(0, 0, 0, Fluids.MaxAmount, acidIdC);
+            Fluids.SetAmount(1, 0, 0, Fluids.MaxAmount, Fluids.WaterId);
+            Fluids.Tick(gDilute, 0.2f);
+            Check("酸遇水被冲淡，那格变成水", Fluids.IdAt(0, 0, 0) == Fluids.WaterId);
+            Check("稀释消耗掉两份水", Fluids.AmountAt(1, 0, 0) == Fluids.MaxAmount - 2);
+
+            var gLavaAcid = new Grid(2, 1, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gLavaAcid);
+            Fluids.SetAmount(0, 0, 0, Fluids.MaxAmount, Fluids.LavaId);
+            Fluids.SetAmount(1, 0, 0, Fluids.MaxAmount, acidIdC);
+            Fluids.Tick(gLavaAcid, 0.2f);
+            Check("酸遇岩浆被蒸干，岩浆凝成玄武岩",
+                  basaltIdC > 0 && gLavaAcid.Get(0, 0, 0) == basaltIdC
+                  && Fluids.AmountAt(1, 0, 0) == 0);
+
+            var gLavaFuel = new Grid(2, 1, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gLavaFuel);
+            Fluids.SetAmount(0, 0, 0, Fluids.MaxAmount, Fluids.LavaId);
+            Fluids.SetAmount(1, 0, 0, Fluids.MaxAmount, fuelIdC);
+            Fluids.Tick(gLavaFuel, 0.2f);
+            // 燃料烧掉之后岩浆会流进空出来的那格，所以看「场上还有没有燃料」而不是盯某一格
+            Check("燃料挨着岩浆立刻烧起来", !HasFluid(gLavaFuel, fuelIdC));
+
+            var gAcidFuel = new Grid(2, 1, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gAcidFuel);
+            Fluids.SetAmount(0, 0, 0, Fluids.MaxAmount, acidIdC);
+            Fluids.SetAmount(1, 0, 0, Fluids.MaxAmount, fuelIdC);
+            Fluids.Tick(gAcidFuel, 0.2f);
+            Check("酸遇上燃料是猛烈燃烧，燃料烧光", !HasFluid(gAcidFuel, fuelIdC));
+
+            // 关掉流动：酸固化成普通方块，化学反应也就停了
+            GameSettings.SetMech(GameSettings.MechKind.AcidFlow, false);
+            var gAcidStatic = new Grid(3, 3, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gAcidStatic);
+            Fluids.SetAmount(1, 1, 0, Fluids.MaxAmount, acidIdC);
+            Fluids.Tick(gAcidStatic, 0.2f);
+            Check("关掉酸流动后它固化成普通方块", gAcidStatic.Get(1, 1, 0) == acidIdC);
+
+            GameSettings.SetMech(GameSettings.MechKind.WaterFlow, wfWas);
+            GameSettings.SetMech(GameSettings.MechKind.LavaFlow, lfWas);
+            GameSettings.SetMech(GameSettings.MechKind.AcidFlow, afWas);
+            GameSettings.SetMech(GameSettings.MechKind.FuelFlow, ffWas);
+
             // 水挡不住爆炸了（2026-12-01 去掉的设定）
             var gWetTnt = new Grid(5, 5, 1);
             Tnt.Reset();
@@ -2049,6 +2114,17 @@ namespace MinecraftTetris.EditorTools
             Debug.Log("[MinecraftTetris 自检]\n" + sb);
 
             EditorApplication.Exit(fail > 0 ? 1 : 0);
+        }
+
+        /// <summary>场上还有没有某一种流体（液体反应之后判断「烧光了没有」用）。</summary>
+        static bool HasFluid(Grid g, int id)
+        {
+            for (int x = 0; x < g.SizeX; x++)
+                for (int y = 0; y < g.SizeY; y++)
+                    for (int z = 0; z < g.SizeZ; z++)
+                        if (Fluids.AmountAt(x, y, z) > 0 && Fluids.IdAt(x, y, z) == id)
+                            return true;
+            return false;
         }
 
         /// <summary>场上还有几格非空（判「塌完了没有」用）。</summary>

@@ -49,6 +49,16 @@ namespace MinecraftTetris
         /// <summary>最近一个 tick 里被酸吃掉的方块。</summary>
         public static readonly List<Corrosion> LastCorroded = new List<Corrosion>();
 
+        /// <summary>液体之间发生的「没有产物」的反应（稀释、蒸干、燃油烧起来），视图层据此冒烟、撒火星。</summary>
+        public struct Flash
+        {
+            public int X, Y, Z;
+            public int BlockId;
+        }
+
+        /// <summary>最近一个 tick 里的液体反应特效点。</summary>
+        public static readonly List<Flash> LastFlashes = new List<Flash>();
+
         /// <summary>每一格酸每个 tick 咬掉邻块的几率（tick = 0.1 秒，8% 约等于一块 1.2 秒）。</summary>
         const float CorrodeChance = 0.08f;
 
@@ -61,6 +71,7 @@ namespace MinecraftTetris
         static int _cobbleId = -1;
         static int _acidId = -1;
         static int _fuelId = -1;
+        static int _basaltId = -1;
 
         static int[,,] _amount;   // 每格几份（0 表示没有流体）
         static int[,,] _id;       // 每格是哪种流体（0 表示没有）
@@ -89,6 +100,7 @@ namespace MinecraftTetris
             // 以前它们只是普通方块，落定就变成一块死砖，规则页却写着「流动性和水一样」。
             _acidId = FindByName("acid");
             _fuelId = FindByName("fuel");
+            _basaltId = FindByName("basalt");   // 岩浆浇酸之后的产物
             Debug.Log("[fluids] water=" + _waterId + " lava=" + _lavaId
                 + " acid=" + _acidId + " fuel=" + _fuelId
                 + " obsidian=" + _obsidianId + " cobblestone=" + _cobbleId);
@@ -109,6 +121,7 @@ namespace MinecraftTetris
             _timer = 0f;
             LastReactions.Clear();
             LastCorroded.Clear();
+            LastFlashes.Clear();
             LastSolidified = false;
         }
 
@@ -278,9 +291,12 @@ namespace MinecraftTetris
 
             LastReactions.Clear();
             LastCorroded.Clear();
+            LastFlashes.Clear();
 
             // 先结晶再流动：这一 tick 新结出来的石头立刻就能挡住水。
             bool changed = React(grid);
+            if (ReactChemistry(grid))
+                changed = true;
             if (Corrode(grid))
                 changed = true;
             if (Step(grid))
@@ -410,6 +426,156 @@ namespace MinecraftTetris
             }
 
             return any;
+        }
+
+        /// <summary>
+        /// 液体之间的其它反应（水+岩浆那一对不在这里，见 React）：
+        ///
+        ///   水 + 酸   → 稀释：酸那格变成水，水那格耗掉两份。
+        ///   岩浆 + 酸 → 蒸干：酸消失、冒白烟，岩浆凝固成玄武岩。
+        ///   岩浆 + 燃料 → 燃料立刻烧起来（岩浆少一份）。
+        ///   酸 + 燃料 → 猛烈燃烧：燃料那格烧掉，还会带燃旁边一圈燃料，酸耗两份。
+        ///
+        /// 只在「流动中」发生：关掉流动开关之后这些格子会被 SolidifyStatic 固化成
+        /// 普通方块，液体层里根本没有它们，这些反应自然就停了 —— 这也是设置页那几条
+        /// 「会流动」的开关所承诺的行为。
+        /// </summary>
+        static bool ReactChemistry(Grid grid)
+        {
+            if (_acidId <= 0 || _fuelId <= 0)
+                return false;
+
+            bool any = false;
+            for (int y = 0; y < _sy; y++)
+            {
+                for (int x = 0; x < _sx; x++)
+                {
+                    for (int z = 0; z < _sz; z++)
+                    {
+                        int a = _id[x, y, z];
+                        if (a <= 0 || _amount[x, y, z] <= 0)
+                            continue;
+
+                        for (int k = 0; k < 6; k++)
+                        {
+                            int nx = x + NeighborDx[k];
+                            int ny = y + NeighborDy[k];
+                            int nz = z + NeighborDz[k];
+                            if (!InBounds(nx, ny, nz))
+                                continue;
+
+                            int b = _id[nx, ny, nz];
+                            if (b <= 0 || _amount[nx, ny, nz] <= 0 || b == a)
+                                continue;
+                            // 水 + 岩浆交给 React：那边还分「源」和「流动」两种产物
+                            if ((a == _waterId && b == _lavaId) || (a == _lavaId && b == _waterId))
+                                continue;
+
+                            bool waterA = a == _waterId, waterB = b == _waterId;
+                            bool acidA = a == _acidId, acidB = b == _acidId;
+                            bool lavaA = a == _lavaId, lavaB = b == _lavaId;
+                            bool fuelA = a == _fuelId, fuelB = b == _fuelId;
+
+                            // 水 + 酸 → 稀释
+                            if ((waterA && acidB) || (acidA && waterB))
+                            {
+                                int ax = acidA ? x : nx, ay = acidA ? y : ny, az = acidA ? z : nz;
+                                int wx = acidA ? nx : x, wy = acidA ? ny : y, wz = acidA ? nz : z;
+                                _id[ax, ay, az] = _waterId;      // 份数不变，就地变成水
+                                LastFlashes.Add(new Flash { X = ax, Y = ay, Z = az, BlockId = _waterId });
+                                Drain(wx, wy, wz, 2);
+                                any = true;
+                                break;
+                            }
+
+                            // 岩浆 + 酸 → 蒸干 + 玄武岩
+                            if ((lavaA && acidB) || (acidA && lavaB))
+                            {
+                                int lx = lavaA ? x : nx, ly = lavaA ? y : ny, lz = lavaA ? z : nz;
+                                int cx = acidA ? x : nx, cy = acidA ? y : ny, cz = acidA ? z : nz;
+                                int product = _basaltId > 0 ? _basaltId : _cobbleId;
+                                if (product <= 0)
+                                    continue;
+
+                                grid.Set(lx, ly, lz, product);
+                                LastReactions.Add(new Reaction
+                                {
+                                    X = lx, Y = ly, Z = lz, BlockId = product,
+                                    WaterX = cx, WaterY = cy, WaterZ = cz,
+                                });
+                                ClearCell(lx, ly, lz);
+                                ClearCell(cx, cy, cz);
+                                any = true;
+                                break;
+                            }
+
+                            // 岩浆 + 燃料 → 立刻烧起来
+                            if ((lavaA && fuelB) || (fuelA && lavaB))
+                            {
+                                int fx = fuelA ? x : nx, fy = fuelA ? y : ny, fz = fuelA ? z : nz;
+                                int lx = lavaA ? x : nx, ly = lavaA ? y : ny, lz = lavaA ? z : nz;
+                                BurnFuel(fx, fy, fz, 0);
+                                Drain(lx, ly, lz, 1);
+                                any = true;
+                                break;
+                            }
+
+                            // 酸 + 燃料 → 猛烈燃烧（连烧一圈）
+                            if ((acidA && fuelB) || (fuelA && acidB))
+                            {
+                                int fx = fuelA ? x : nx, fy = fuelA ? y : ny, fz = fuelA ? z : nz;
+                                int ax = acidA ? x : nx, ay = acidA ? y : ny, az = acidA ? z : nz;
+                                BurnFuel(fx, fy, fz, 2);
+                                Drain(ax, ay, az, 2);
+                                any = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            return any;
+        }
+
+        /// <summary>把一格燃料烧掉（连带把周围几格的燃料也点着）。</summary>
+        static void BurnFuel(int x, int y, int z, int spread)
+        {
+            if (!InBounds(x, y, z) || _id[x, y, z] != _fuelId)
+                return;
+
+            _id[x, y, z] = 0;
+            _amount[x, y, z] = 0;
+            LastFlashes.Add(new Flash { X = x, Y = y, Z = z, BlockId = _fuelId });
+
+            if (spread <= 0)
+                return;
+
+            for (int k = 0; k < 6; k++)
+            {
+                int nx = x + NeighborDx[k];
+                int ny = y + NeighborDy[k];
+                int nz = z + NeighborDz[k];
+                if (!InBounds(nx, ny, nz) || _id[nx, ny, nz] != _fuelId)
+                    continue;
+                if (Random.value > 0.5f)
+                    continue;
+                _id[nx, ny, nz] = 0;
+                _amount[nx, ny, nz] = 0;
+                LastFlashes.Add(new Flash { X = nx, Y = ny, Z = nz, BlockId = _fuelId });
+            }
+        }
+
+        /// <summary>从一格流体里扣掉几份，扣光就把那一格也清掉。</summary>
+        static void Drain(int x, int y, int z, int amount)
+        {
+            if (!InBounds(x, y, z))
+                return;
+            _amount[x, y, z] -= amount;
+            if (_amount[x, y, z] <= 0)
+            {
+                _amount[x, y, z] = 0;
+                _id[x, y, z] = 0;
+            }
         }
 
         /// <summary>
