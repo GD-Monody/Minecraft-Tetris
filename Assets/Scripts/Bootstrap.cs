@@ -281,6 +281,7 @@ namespace MinecraftTetris
                 // 3D 场地不渲染（否则分数面板和场地会从开屏底下透出来）。
                 _splashActive = true;
                 SplashOverlay splash = gameObject.AddComponent<SplashOverlay>();
+                splash.Sfx = _sfx;
                 splash.OnDone = delegate
                 {
                     _splashActive = false;
