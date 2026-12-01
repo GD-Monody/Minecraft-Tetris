@@ -142,6 +142,8 @@ namespace MinecraftTetris
         GUIStyle _sliderShadowBig;
         GUIStyle _guideNameBig;
         GUIStyle _guideDescBig;
+        /// <summary>说明文字的绘制样式：和 _guideDescBig 同字号，但 wordWrap = false。</summary>
+        GUIStyle _guideDescNoWrap;
         GUIStyle _guideNoteBig;
         GUIStyle _guideKeyBig;
         /// <summary>机制行右边那枚「开 / 关」胶囊的字。</summary>
@@ -2351,6 +2353,13 @@ namespace MinecraftTetris
 
             var pcClip = new Rect(panel.x + Pg(40f), top2,
                 cols * colW + (cols - 1) * colGap, pcViewH);
+
+            // -blockscroll N：把列表直接滚到 N（截图核对底部条目用，桌面也一样）
+            string[] dbgArgv = System.Environment.GetCommandLineArgs();
+            int dbgAt = System.Array.IndexOf(dbgArgv, "-blockscroll");
+            if (dbgAt >= 0 && dbgAt + 1 < dbgArgv.Length && float.TryParse(dbgArgv[dbgAt + 1], out float wantScroll))
+                _blockScroll = Mathf.Clamp(wantScroll, 0f, pcMaxScroll);
+
             ScrollList(pcClip, pcMaxScroll, ref _blockScroll);
 
             GUI.BeginGroup(pcClip);
@@ -2506,9 +2515,14 @@ namespace MinecraftTetris
             DrawRect(new Rect(barX, barY, barW, barH), new Color(0.78f, 0.82f, 0.9f, 0.55f));
         }
 
-        string WrapCjk(string text, GUIStyle style, float width)
+        /// <summary>
+        /// 排版用的中文折行。allowSlack 关掉时行宽严格不超过 width ——
+        /// 规则页每一条都裁在自己那一栏里，开着 12% 的放宽余量就会被栏边界切掉行尾
+        /// （「液体的化学特性」那条第一行就是这么少了几个字）。
+        /// </summary>
+        string WrapCjk(string text, GUIStyle style, float width, bool allowSlack = false)
         {
-            return CjkWrap.Wrap(text, style, width);
+            return CjkWrap.Wrap(text, style, width, allowSlack);
         }
 
         float WrappedWidth(string wrapped, GUIStyle style)
@@ -2546,11 +2560,9 @@ namespace MinecraftTetris
             float pad = blockW > 0f ? blockW + Pg(10f) : 0f;
             string desc = WrapCjk(item.Desc, _guideDescBig, w - pad);
             float descW = WrappedWidth(desc, _guideDescBig);
-            // 给 Label 的框要比最长行再宽一点：_guideDescBig 是 wordWrap = true，
-            // 框宽正好等于最长行时会触发 IMGUI 二次折行，把已经断好的句子又切一刀
-            // （「…就往下掉，被」被切成两行就是这么来的）
-            float boxW = Mathf.Max(descW + Pg(10f), w - pad);
-            float descH = _guideDescBig.CalcHeight(new GUIContent(desc), boxW);
+            // 和 DrawGuideRow 用同一套：不折行样式 + 最长行加 6px，行高才量得准
+            float boxW = Mathf.Max(descW + Pg(6f), w - pad);
+            float descH = _guideDescNoWrap.CalcHeight(new GUIContent(desc), boxW);
             return Mathf.Max(blockH + Pg(4f), Pg(32f) + descH) + Pg(18f);
         }
 
@@ -2559,19 +2571,6 @@ namespace MinecraftTetris
             int count; float icon, blockW, blockH; int cols, rows;
             GuideIcons(item, out count, out icon, out cols, out rows, out blockW, out blockH);
 
-            float gap = Pg(4f);
-            int slot = 0;
-            for (int i = 0; i < item.Ids.Length; i++)
-            {
-                if (item.Ids[i] <= 0)
-                    continue;
-                int col = slot % 3;
-                int row = slot / 3;
-                DrawBlockIcon(new Rect(x + col * (icon + gap), y + Pg(2f) + row * (icon + gap),
-                    icon, icon), item.Ids[i], item.IconFace);
-                slot++;
-            }
-
             // 图标在左、文字在右（原来的排版）。
             // 整条 Group 裁在自己这一栏里：标题不换行、说明是手动折行的，
             // 只要量出来比栏宽多一点点就会画到隔壁栏去 —— 上一次「重力方块」压住
@@ -2579,7 +2578,7 @@ namespace MinecraftTetris
             float rowH = MeasureGuideRow(item, w);
             // 裁剪框比栏宽多 16px：文字折出来偶尔比栏宽宽一两个像素，
             // 多给的这点落在两栏之间的 26px 空隙里，既不会切字也不会串到隔壁
-            GUI.BeginGroup(new Rect(x, y, w + Pg(16f), rowH));
+            GUI.BeginGroup(new Rect(x, y, w + Pg(20f), rowH));
 
             float gap2 = Pg(4f);
             int slot2 = 0;
@@ -2602,9 +2601,11 @@ namespace MinecraftTetris
             // 要么压到下一项的图标上（用户截图里两种都出现了）。
             string desc = WrapCjk(item.Desc, _guideDescBig, w - pad);
             float descW = WrappedWidth(desc, _guideDescBig);
-            float boxW = Mathf.Max(descW + Pg(10f), w - pad);
-            float descH = _guideDescBig.CalcHeight(new GUIContent(desc), boxW);
-            GUI.Label(new Rect(pad, Pg(30f), boxW, descH + Pg(4f)), desc, _guideDescBig);
+            float boxW = Mathf.Max(descW + Pg(6f), w - pad);
+            // 用不折行的样式画：文案已经按栏宽折好了，再让 IMGUI 重排一次会改断句、
+            // 行宽也会变得比测量值宽，行尾半个字就被裁剪框切掉
+            float descH = _guideDescNoWrap.CalcHeight(new GUIContent(desc), boxW);
+            GUI.Label(new Rect(pad, Pg(30f), boxW, descH + Pg(4f)), desc, _guideDescNoWrap);
 
             GUI.EndGroup();
         }
@@ -2808,6 +2809,8 @@ namespace MinecraftTetris
             _sliderShadowBig.fontSize = Fg(22);
             _guideNameBig.fontSize = Fg(19);
             _guideDescBig.fontSize = Fg(14);
+            _guideDescNoWrap.fontSize = Fg(14);
+            _chipBig.fontSize = Fg(15);
             _guideNoteBig.fontSize = Fg(17);
             _guideKeyBig.fontSize = Fg(19);
             // 电脑上按钮字号单独放大一档：18 号在 940 宽的面板里偏小，
@@ -3367,6 +3370,11 @@ namespace MinecraftTetris
             _guideNameBig.wordWrap = false;
             _guideDescBig = MakeStylePx(Fg(14), UiSkin.TextSecondary, TextAnchor.UpperLeft, FontStyle.Normal);
             _guideDescBig.wordWrap = true;
+            // 画的时候不用自动折行：文案已经由 CjkWrap 按栏宽折好了，再让 IMGUI 按
+            // 「框宽」重排一次会重新断句，行的实际宽度还经常比测量值宽 —— 行尾就被裁掉半个字
+            // （「液体的化学特性」那一条就是这么被切的）。
+            _guideDescNoWrap = MakeStylePx(Fg(14), UiSkin.TextSecondary, TextAnchor.UpperLeft, FontStyle.Normal);
+            _guideDescNoWrap.wordWrap = false;
             _guideNoteBig = MakeStylePx(Fg(17), UiSkin.TextDim, TextAnchor.MiddleCenter, FontStyle.Normal);
             _guideNoteBig.wordWrap = false;
             _guideKeyBig = MakeStylePx(Fg(19), UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Bold);
