@@ -6,7 +6,7 @@
 用法（Windows，需要带 numpy 的 Python 3.10）：
     1) 渲染：
        "C:/Users/lenovo/AppData/Local/Programs/Python/Python310/python.exe" \
-           D:/music/engine/jianpu.py docs/music/substrata_menu_02.jianpu --wav /tmp/menu.wav
+           D:/music/engine/jianpu.py docs/music/substrata_17.jianpu --wav D:/music/output/substrata_17.wav
     2) 转码：
        py -3 tools/music_make_ogg.py
 
@@ -24,9 +24,9 @@ DST = os.path.join(ROOT, "Assets", "Resources", "Music")
 
 # WAV 源目录 -> 目标文件名。名字和 MusicPlayer 里的路径一一对应。
 JOBS = [
-    (r"D:\music\output\substrata_menu_02.wav", "menu_02.ogg"),
-    (r"D:\music\output\substrata_deep_01.wav", "substrata_15.ogg"),
-    (r"D:\music\output\substrata_drive_01.wav", "substrata_16.ogg"),
+    (r"D:/music/output/substrata_17.wav", "substrata_17.ogg"),
+    (r"D:/music/output/substrata_18.wav", "substrata_18.ogg"),
+    (r"D:/music/output/substrata_19.wav", "substrata_19.ogg"),
 ]
 
 

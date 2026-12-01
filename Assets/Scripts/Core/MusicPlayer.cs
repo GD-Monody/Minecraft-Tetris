@@ -30,25 +30,24 @@ namespace MinecraftTetris
         // 资源名都在 Assets/Resources/Music/ 下，一律 ASCII（中文路径打包会出编码问题）
         public static readonly string[] GameTrackPaths =
         {
-            // 编号不连续是有原因的：substrata_02 / 03 在 Unity 里反复导入失败
-            // （文件本身完整，ffmpeg 能解，但 Resources.Load 拿不到 clip），
-            // 与其留两条永远报「缺音频」的路径，不如直接去掉。补曲时按空号加回来即可。
+            // 编号不连续是有原因的：02 / 03 在当时就导入失败过，04 / 07 / 11 / 12 / 14
+            // 是 2026-12-01 试听后觉得不对味、连同 15 / 16（自己做的、电子感太强）一起去掉的。
+            // 补曲时按空号加回来即可。
             "Music/substrata_01",
-            "Music/substrata_04", "Music/substrata_05", "Music/substrata_06",
-            "Music/substrata_07", "Music/substrata_08", "Music/substrata_09",
-            "Music/substrata_10", "Music/substrata_11", "Music/substrata_12",
-            "Music/substrata_13", "Music/substrata_14",
-            // 2026-12-01 自己用 D://music 的谱面引擎做的三首里的两首游戏曲
-            "Music/substrata_15", "Music/substrata_16",
+            "Music/substrata_05", "Music/substrata_06",
+            "Music/substrata_08", "Music/substrata_09",
+            "Music/substrata_10",
+            "Music/substrata_13",
+            // 2026-12-01 第二轮：照剩下这几首的调子重做的三首，刻意不用 synth / pluck / 鼓组
+            "Music/substrata_17", "Music/substrata_18", "Music/substrata_19",
         };
 
         // 菜单曲目前只有一首（CC0 曲库里够长又合适的就这一首），
         // 随机池只有一首时效果等同单曲循环，换素材时往这里加即可。
         public static readonly string[] MenuTrackPaths =
         {
-            // menu_02 是谱面引擎做的（72bpm、A 小调、pad + epiano + bell），
-            // 原 menu_01 留着没删，想换回来改这一行就行
-            "Music/menu_02",
+            // menu_02（谱面引擎做的）2026-12-01 试听后也没留下，回到 CC0 这首
+            "Music/menu_01",
         };
 
         AudioSource _src;
