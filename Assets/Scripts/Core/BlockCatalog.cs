@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace MinecraftTetris
 {
@@ -160,6 +160,23 @@ namespace MinecraftTetris
         {
             "reinforced_concrete", "quenched_steel",
         };
+
+        /// <summary>
+        /// 酸啃不动的方块：锚点（钢筋混凝土、铆接钢板）和防爆方块（淬火钢）。
+        /// 和「TNT 炸不掉」是同一批硬材料 —— 酸腐蚀是另一套独立规则，
+        /// 不能直接复用 IsBlastProof：那个还受设置里的防爆开关影响，关掉之后
+        /// 淬火钢会突然变得能被酸吃掉，说不通。
+        /// </summary>
+        public static bool IsAcidResistant(int blockId)
+        {
+            if (blockId <= 0 || blockId > Blocks.Length)
+                return false;
+            if (HasTag(blockId, "anchor"))
+                return true;
+
+            string n = Blocks[blockId - 1].Name;
+            return n == "quenched_steel";
+        }
 
         static bool[] _blastProof;
 

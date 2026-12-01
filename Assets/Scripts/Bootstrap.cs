@@ -2208,6 +2208,14 @@ namespace MinecraftTetris
         {
             if (_view != null)
                 _view.RefreshAll();
+
+            // 被酸吃掉的方块撒一把自己的碎块（和消行同一个系统，只是量少一点）
+            if (_particles != null)
+            {
+                System.Collections.Generic.List<Fluids.Corrosion> eaten = Fluids.LastCorroded;
+                for (int i = 0; i < eaten.Count; i++)
+                    _particles.EmitCell(eaten[i].X, eaten[i].Y, eaten[i].Z, eaten[i].BlockId, 2);
+            }
         }
 
         /// <summary>TNT 点着了：引信声 + 开始闪白（闪白本身每帧在 SyncTntFlash 里刷）。</summary>

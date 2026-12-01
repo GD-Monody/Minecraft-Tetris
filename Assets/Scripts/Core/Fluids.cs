@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace MinecraftTetris
@@ -38,6 +38,20 @@ namespace MinecraftTetris
         /// <summary>最近一个 tick 里发生的反应。视图层拿它刷格子、撒碎屑。</summary>
         public static readonly List<Reaction> LastReactions = new List<Reaction>();
 
+        /// <summary>被酸腐蚀掉的方块（这个 tick 内）。视图层据此撒碎块。</summary>
+        public struct Corrosion
+        {
+            public int X, Y, Z;
+            /// <summary>被吃掉的那块是什么材质（撒碎块用）。</summary>
+            public int BlockId;
+        }
+
+        /// <summary>最近一个 tick 里被酸吃掉的方块。</summary>
+        public static readonly List<Corrosion> LastCorroded = new List<Corrosion>();
+
+        /// <summary>每一格酸每个 tick 咬掉邻块的几率（tick = 0.1 秒，8% 约等于一块 1.2 秒）。</summary>
+        const float CorrodeChance = 0.08f;
+
         /// <summary>上一 tick 有没有把流体固化成普通方块（GameLoop 据此补一次重力结算）。</summary>
         public static bool LastSolidified;
 
@@ -45,6 +59,8 @@ namespace MinecraftTetris
         static int _lavaId = -1;
         static int _obsidianId = -1;
         static int _cobbleId = -1;
+        static int _acidId = -1;
+        static int _fuelId = -1;
 
         static int[,,] _amount;   // 每格几份（0 表示没有流体）
         static int[,,] _id;       // 每格是哪种流体（0 表示没有）
@@ -58,6 +74,8 @@ namespace MinecraftTetris
 
         public static int WaterId { get { return _waterId; } }
         public static int LavaId { get { return _lavaId; } }
+        public static int AcidId { get { return _acidId; } }
+        public static int FuelId { get { return _fuelId; } }
         public static int ObsidianId { get { return _obsidianId; } }
         public static int CobbleId { get { return _cobbleId; } }
 
@@ -67,13 +85,21 @@ namespace MinecraftTetris
             _lavaId = FindByName("lava");
             _obsidianId = FindByName("quenched_steel");
             _cobbleId = FindByName("cobble");
+            // 酸和燃料也是液体，走同一套「份数」模型：只是不和岩浆起反应。
+            // 以前它们只是普通方块，落定就变成一块死砖，规则页却写着「流动性和水一样」。
+            _acidId = FindByName("acid");
+            _fuelId = FindByName("fuel");
             Debug.Log("[fluids] water=" + _waterId + " lava=" + _lavaId
+                + " acid=" + _acidId + " fuel=" + _fuelId
                 + " obsidian=" + _obsidianId + " cobblestone=" + _cobbleId);
         }
 
         public static bool IsFluid(int blockId)
         {
-            return blockId > 0 && (blockId == _waterId || blockId == _lavaId);
+            if (blockId <= 0)
+                return false;
+            return blockId == _waterId || blockId == _lavaId
+                || blockId == _acidId || blockId == _fuelId;
         }
 
         public static void Reset()
@@ -82,6 +108,7 @@ namespace MinecraftTetris
             _id = null;
             _timer = 0f;
             LastReactions.Clear();
+            LastCorroded.Clear();
             LastSolidified = false;
         }
 
@@ -249,9 +276,12 @@ namespace MinecraftTetris
             _timer = 0f;
 
             LastReactions.Clear();
+            LastCorroded.Clear();
 
             // 先结晶再流动：这一 tick 新结出来的石头立刻就能挡住水。
             bool changed = React(grid);
+            if (Corrode(grid))
+                changed = true;
             if (Step(grid))
                 changed = true;
             return changed || solidified;
@@ -304,6 +334,10 @@ namespace MinecraftTetris
                 return GameSettings.WaterFlows;
             if (id == _lavaId && _lavaId > 0)
                 return GameSettings.LavaFlows;
+            // 酸和燃料跟着「水会流动」走：它们和水是一个流动模型、一样快，
+            // 单独再开两个开关只会让设置页越来越长
+            if ((id == _acidId && _acidId > 0) || (id == _fuelId && _fuelId > 0))
+                return GameSettings.WaterFlows;
             return true;
         }
 
@@ -374,6 +408,61 @@ namespace MinecraftTetris
                 }
             }
 
+            return any;
+        }
+
+        /// <summary>
+        /// 酸的腐蚀：贴着酸的方块被一点一点吃掉。
+        ///
+        /// 只咬「扛得住」以外的方块 —— 钢筋混凝土、铆接钢板、淬火钢（锚点与防爆那几样）
+        /// 在设定上就是硬材料，酸啃不动。每咬掉一块，那一格酸自己也少一份，
+        /// 不然一滴酸能把整座塔吃穿。
+        /// </summary>
+        static bool Corrode(Grid grid)
+        {
+            if (_acidId <= 0 || !GameSettings.AcidCorrodes)
+                return false;
+
+            bool any = false;
+            for (int y = 0; y < _sy; y++)
+            {
+                for (int x = 0; x < _sx; x++)
+                {
+                    for (int z = 0; z < _sz; z++)
+                    {
+                        if (_id[x, y, z] != _acidId || _amount[x, y, z] <= 0)
+                            continue;
+
+                        for (int k = 0; k < 6; k++)
+                        {
+                            int nx = x + NeighborDx[k];
+                            int ny = y + NeighborDy[k];
+                            int nz = z + NeighborDz[k];
+                            if (!grid.InBounds(nx, ny, nz))
+                                continue;
+
+                            int blockId = grid.Get(nx, ny, nz);
+                            if (blockId <= 0 || BlockCatalog.IsAcidResistant(blockId))
+                                continue;
+                            if (Random.value > CorrodeChance)
+                                continue;
+
+                            grid.Set(nx, ny, nz, 0);
+                            LastCorroded.Add(new Corrosion { X = nx, Y = ny, Z = nz, BlockId = blockId });
+
+                            _amount[x, y, z] -= 1;
+                            if (_amount[x, y, z] <= 0)
+                            {
+                                _amount[x, y, z] = 0;
+                                _id[x, y, z] = 0;
+                            }
+
+                            any = true;
+                            break;          // 这一格酸这一 tick 只咬一口
+                        }
+                    }
+                }
+            }
             return any;
         }
 

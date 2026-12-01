@@ -797,6 +797,68 @@ namespace MinecraftTetris.EditorTools
             GameSettings.SetMech(GameSettings.MechKind.WaterFlow, flowWaterWas);
             GameSettings.SetMech(GameSettings.MechKind.LavaFlow, flowLavaWas);
 
+            // ---------- 酸 / 燃料也是液体（2026-12-01 补）----------
+            int acidIdT = BlockCatalog.AcidId;
+            int fuelIdT = BlockCatalog.FindId("fuel");
+            Check("方块表里有酸和燃料", acidIdT > 0 && fuelIdT > 0);
+            Check("酸和燃料算液体（落定后会进流体层）",
+                  Fluids.IsFluid(acidIdT) && Fluids.IsFluid(fuelIdT));
+
+            bool corrodeWas = GameSettings.Mech(GameSettings.MechKind.AcidCorrode);
+            GameSettings.SetMech(GameSettings.MechKind.AcidCorrode, true);
+
+            // 酸腐蚀：2×1×1 的小格子，酸没地方流，只能贴着石头慢慢啃
+            var gAcid = new Grid(2, 1, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gAcid);
+            gAcid.Set(1, 0, 0, 1);
+            Fluids.SetAmount(0, 0, 0, Fluids.MaxAmount, acidIdT);
+            bool eaten = false;
+            for (int i = 0; i < 400 && !eaten; i++)
+            {
+                Fluids.Tick(gAcid, 0.1f);
+                eaten = gAcid.Get(1, 0, 0) == 0;
+            }
+            Check("酸会把贴着的方块吃掉", eaten);
+            Check("吃掉那一 tick 记下了被腐蚀的方块（撒碎块用）",
+                  eaten && Fluids.LastCorroded.Count == 1);
+
+            // 锚点方块是硬材料，酸啃不动
+            var gAcidHard = new Grid(2, 1, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gAcidHard);
+            int hardId = BlockCatalog.BedrockId > 0 ? BlockCatalog.BedrockId : 1;
+            gAcidHard.Set(1, 0, 0, hardId);
+            Fluids.SetAmount(0, 0, 0, Fluids.MaxAmount, acidIdT);
+            for (int i = 0; i < 200; i++)
+                Fluids.Tick(gAcidHard, 0.1f);
+            Check("钢筋混凝土这类硬材料酸啃不动", gAcidHard.Get(1, 0, 0) == hardId);
+
+            // 关掉开关就不腐蚀
+            GameSettings.SetMech(GameSettings.MechKind.AcidCorrode, false);
+            var gAcidOff = new Grid(2, 1, 1);
+            Fluids.Reset();
+            Fluids.Prepare(gAcidOff);
+            gAcidOff.Set(1, 0, 0, 1);
+            Fluids.SetAmount(0, 0, 0, Fluids.MaxAmount, acidIdT);
+            for (int i = 0; i < 200; i++)
+                Fluids.Tick(gAcidOff, 0.1f);
+            Check("关掉开关酸就不腐蚀", gAcidOff.Get(1, 0, 0) == 1);
+            GameSettings.SetMech(GameSettings.MechKind.AcidCorrode, corrodeWas);
+
+            // 水挡不住爆炸了（2026-12-01 去掉的设定）
+            var gWetTnt = new Grid(5, 5, 1);
+            Tnt.Reset();
+            Fluids.Reset();
+            Fluids.Prepare(gWetTnt);
+            gWetTnt.Set(2, 0, 0, Tnt.TntId);
+            gWetTnt.Set(1, 0, 0, 1);
+            Fluids.SetAmount(2, 1, 0, Fluids.MaxAmount, Fluids.WaterId);
+            Tnt.Prime(gWetTnt, 2, 0, 0, 0.05f);
+            for (int i = 0; i < 40; i++)
+                Tnt.Tick(gWetTnt, 0.1f);
+            Check("头顶有水也照炸，不再被水挡住", gWetTnt.Get(1, 0, 0) == 0);
+
             // 一键全开 / 全关：设置页那颗按钮靠 AllMechOn 判断该显示哪个文案
             {
                 var was = new bool[GameSettings.MechCount];
@@ -976,29 +1038,8 @@ namespace MinecraftTetris.EditorTools
             Check("半径内的方块被炸掉", gTnt.Get(5, 5, 0) == 0 && gTnt.Get(4, 6, 0) == 0);
             Check("半径外的方块留着", gTnt.Get(7, 5, 0) == stoneId);
 
-            // 头顶有水：这一炸只冒烟，一块都不拆
-            var gShield = new Grid(10, 20, 1);
-            for (int dx = -2; dx <= 2; dx++)
-            {
-                for (int dy = -2; dy <= 2; dy++)
-                {
-                    if (dx == 0 && dy == 0)
-                        continue;
-                    gShield.Set(5 + dx, 6 + dy, 0, stoneId);
-                }
-            }
-            gShield.Set(5, 6, 0, Tnt.TntId);
-            Fluids.AddSource(gShield, 5, 7, 0, Fluids.WaterId);
-            Tnt.Reset();
-            Tnt.Prime(gShield, 5, 6, 0, Tnt.FuseSeconds);
-            Check("头顶有水：TNT 依然会炸", Tnt.Tick(gShield, Tnt.FuseSeconds + 0.01f));
-            Check("头顶有水：TNT 自己那格清掉", gShield.Get(5, 6, 0) == 0);
-            Check("头顶有水：周围的石头一块不少",
-                gShield.Get(5, 5, 0) == stoneId && gShield.Get(4, 6, 0) == stoneId
-                && gShield.Get(6, 6, 0) == stoneId);
-            Check("头顶有水：这次爆炸没有破坏记录",
-                Tnt.LastBlasts.Count == 1 && Tnt.LastBlasts[0].Cells.Count == 0);
-            Fluids.ClearCell(5, 7, 0);
+            // 头顶有水不再免疫爆炸（2026-12-01 去掉了原版「水压住 TNT」的设定），
+            // 这一条在下面「水挡不住爆炸」那段测。
 
             // —— 清格子必须连流体份数一起清（「凭空冒火」的根治）——
             // 方块格子里本不该有份数（落定时 OnSolidPlaced 会把流体挤走），
@@ -1575,7 +1616,7 @@ namespace MinecraftTetris.EditorTools
 
             // ---------- 特殊方块机制开关 ----------
             // 2026-11-30：傀儡召唤去掉（原版 MC 机制）、混凝土并进重力开关，16 → 14
-            Check("机制开关一共十四项", GameSettings.MechCount == 14);
+            Check("机制开关一共十五项", GameSettings.MechCount == 15);
 
             int mechSand = 0, mechLog = 0, mechObsidian = 0;
             for (int i = 0; i < BlockCatalog.Blocks.Length; i++)

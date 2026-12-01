@@ -302,6 +302,14 @@ namespace MinecraftTetris
                     if (Gravity.Settle(Grid, LastGravityMoves))
                         GravitySettled?.Invoke();
                 }
+
+                // 酸啃掉一块之后，上面压着的沙类要跟着塌
+                if (Fluids.LastCorroded.Count > 0)
+                {
+                    LastGravityMoves.Clear();
+                    if (Gravity.Settle(Grid, LastGravityMoves))
+                        GravitySettled?.Invoke();
+                }
             }
 
             // 雪块 / 冰挨着岩浆就化水。不挂在上面那个 if 里：一桶岩浆封在石槽里、

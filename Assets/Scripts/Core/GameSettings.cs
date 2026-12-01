@@ -271,17 +271,20 @@ namespace MinecraftTetris
 
             /// <summary>侦测器底面贴着 TNT 时把它点燃（原版侦测器输出红石信号）。</summary>
             ObserverIgnite = 13,
+
+            /// <summary>贴着酸的方块会被一点一点吃掉（锚点方块和防爆方块除外）。</summary>
+            AcidCorrode = 14,
         }
 
         /// <summary>开关总数。设置页和自检都按它遍历。</summary>
-        public const int MechCount = 14;
+        public const int MechCount = 15;
 
         static readonly string[] MechKeys =
         {
             "mech.tnt", "mech.ignite", "mech.sand", "mech.leaves", "mech.water",
             "mech.lava", "mech.structure", "mech.bedrock", "mech.blastproof", "mech.glass",
             "mech.melt", "mech.fire", "mech.sponge",
-            "mech.observer",
+            "mech.observer", "mech.acid",
         };
 
         static readonly string[] MechLabels =
@@ -289,7 +292,7 @@ namespace MinecraftTetris
             "TNT 爆炸", "接触点火", "重力方块下落", "原木长树叶", "水会流动",
             "岩浆会流动", "结构方块还原", "锚点钉住不动", "防爆方块炸不掉", "玻璃被压碎",
             "雪与冰遇岩浆融化", "木头树叶纸会着火", "海绵吸水",
-            "侦测器点燃 TNT",
+            "侦测器点燃 TNT", "酸会腐蚀方块",
         };
 
         public static string MechLabel(MechKind kind)
@@ -375,5 +378,6 @@ namespace MinecraftTetris
         public static bool SnowMelts { get { return Mech(MechKind.SnowMelt); } }
         public static bool FireBurns { get { return Mech(MechKind.FireBurn); } }
         public static bool SpongeSoaks { get { return Mech(MechKind.SpongeSoak); } }
+        public static bool AcidCorrodes { get { return Mech(MechKind.AcidCorrode); } }
     }
 }

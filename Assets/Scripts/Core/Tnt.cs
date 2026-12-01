@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace MinecraftTetris
@@ -296,19 +296,9 @@ namespace MinecraftTetris
                 Blocks = new List<int>(),
             };
 
-            // 头顶那格有水：这颗 TNT 算「被水压住了」，只冒烟不拆方块
-            // （原版里水能把爆炸的破坏力挡住，这里只判正上方一格，规则简单好懂）。
-            bool shielded = Fluids.IdAt(p.X, p.Y + 1, p.Z) == Fluids.WaterId
-                && Fluids.AmountAt(p.X, p.Y + 1, p.Z) > 0;
-
-            grid.Set(p.X, p.Y, p.Z, 0);   // 不管炸不炸，这颗自己都要消失
-
-            if (shielded)
-            {
-                // 特效照放（Blast 里没有格子 = 只画烟不毁东西）
-                _blasts.Add(blast);
-                return;
-            }
+            // 2026-12-01 去掉了「头顶有水就只冒烟」这条：那是原版 MC 的设定，
+            // 这一版不沿用 —— 水挡不住爆炸，TNT 该拆多少还是拆多少。
+            grid.Set(p.X, p.Y, p.Z, 0);   // 这颗自己先消失
 
             int r = Mathf.CeilToInt(BlastRadius);
             float r2 = BlastRadius * BlastRadius;
