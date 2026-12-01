@@ -88,7 +88,7 @@ def main():
         sys.exit("用法: py -3 tools/music_mix.py <曲名，如 substrata_17>")
 
     name = sys.argv[1]
-    stems_dir = os.path.join(STEMS, f"stems{name.split('_')[-1]}")
+    stems_dir = os.path.join(STEMS, f"stems_{name}")
     if not os.path.isdir(stems_dir):
         sys.exit(f"找不到拆好的声部：{stems_dir}（先跑 tools/music_stems.py）")
 

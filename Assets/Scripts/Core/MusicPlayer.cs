@@ -30,16 +30,14 @@ namespace MinecraftTetris
         // 资源名都在 Assets/Resources/Music/ 下，一律 ASCII（中文路径打包会出编码问题）
         public static readonly string[] GameTrackPaths =
         {
-            // 编号不连续是有原因的：02 / 03 在当时就导入失败过，04 / 07 / 11 / 12 / 14
-            // 是 2026-12-01 试听后觉得不对味、连同 15 / 16（自己做的、电子感太强）一起去掉的。
-            // 补曲时按空号加回来即可。
-            "Music/substrata_01",
-            "Music/substrata_05", "Music/substrata_06",
-            "Music/substrata_08", "Music/substrata_09",
-            "Music/substrata_10",
-            "Music/substrata_13",
-            // 2026-12-01 第二轮：照剩下这几首的调子重做的三首，刻意不用 synth / pluck / 鼓组
-            "Music/substrata_17", "Music/substrata_18", "Music/substrata_19",
+            // 2026-12-01 重新排过一遍：01–04 是留下来的 CC0 曲库，05–15 是自己用谱面引擎
+            // 做的（钢琴 Salamander + 弦乐 VSCO 采样，分轨混音）。编号连续，改名时记得
+            // 同步这里的路径 —— 清单和文件名一一对应，多一个少一个都会「缺音频」。
+            "Music/substrata_01", "Music/substrata_02", "Music/substrata_03",
+            "Music/substrata_04", "Music/substrata_05", "Music/substrata_06",
+            "Music/substrata_07", "Music/substrata_08", "Music/substrata_09",
+            "Music/substrata_10", "Music/substrata_11", "Music/substrata_12",
+            "Music/substrata_13", "Music/substrata_14", "Music/substrata_15",
         };
 
         // 菜单曲目前只有一首（CC0 曲库里够长又合适的就这一首），
