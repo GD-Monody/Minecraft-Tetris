@@ -74,6 +74,9 @@ namespace MinecraftTetris
             // -window 400x890：指定窗口大小。手机是竖的，桌面屏放不下 1080 高的窗口，
             // 拿一个等比例的小窗口就能对着截图调版式。
             ApplySizeArg();
+            // 尺寸定下来之后再记一份：设置里切「屏幕方向」时拿它对调宽高
+            MobileMode.CaptureNativeWindow();
+            ApplyOrientationArg();
 
             // 先认平台：后面建光标拖尾、挂操作层、相机取景都要问它
             MobileMode.Detect();
@@ -761,6 +764,26 @@ namespace MinecraftTetris
                 return;
             if (Cursor.visible)
                 Cursor.visible = false;
+        }
+
+        /// <summary>
+        /// -orientation landscape|portrait|auto：启动时直接应用一次屏幕方向。
+        /// 走动设置页点按钮太慢，截图核对横竖版式用这个参数。
+        /// </summary>
+        void ApplyOrientationArg()
+        {
+            string[] argv = System.Environment.GetCommandLineArgs();
+            int at = System.Array.IndexOf(argv, "-orientation");
+            if (at < 0 || at + 1 >= argv.Length)
+                return;
+
+            string v = argv[at + 1].ToLowerInvariant();
+            if (v == "landscape")
+                MobileMode.SetOrientation(MobileMode.ScreenMode.Landscape);
+            else if (v == "portrait")
+                MobileMode.SetOrientation(MobileMode.ScreenMode.Portrait);
+            else if (v == "auto")
+                MobileMode.SetOrientation(MobileMode.ScreenMode.Auto);
         }
 
         void ApplySizeArg()

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace MinecraftTetris
 {
@@ -42,6 +42,16 @@ namespace MinecraftTetris
         const string ScreenKey = "ui.screen";
         static int _screen = -1;
 
+        /// <summary>启动时的窗口尺寸。电脑上切「屏幕方向」时拿它对调宽高，Auto 时还原。</summary>
+        static int _nativeW, _nativeH;
+
+        /// <summary>在窗口尺寸定下来之后调用一次（Bootstrap 解析完 -window 再调）。</summary>
+        public static void CaptureNativeWindow()
+        {
+            _nativeW = Screen.width;
+            _nativeH = Screen.height;
+        }
+
         /// <summary>
         /// 当前屏幕方向设置。网页版由模板里的 JS 转给浏览器：
         /// 横屏 / 竖屏 会先进全屏、再调 <c>screen.orientation.lock()</c>，让系统真的转屏，
@@ -83,6 +93,36 @@ namespace MinecraftTetris
             MT_SetOrientation(Orientation == ScreenMode.Landscape ? "landscape"
                 : Orientation == ScreenMode.Portrait ? "portrait"
                 : "auto");
+#elif UNITY_STANDALONE || UNITY_EDITOR
+            // 电脑上没有「转屏」这回事，不处理的话设置里点「屏幕：横屏」只有文字在变、
+            // 画面纹丝不动（用 -mobile 调手机版式时就是这样）。
+            // 这里把窗口宽高对调，模拟同一台设备横过来 / 竖过去；尺寸沿用启动时的短边和长边，
+            // 所以不会越点越大。
+            int shortSide = Mathf.Min(_nativeW, _nativeH);
+            int longSide = Mathf.Max(_nativeW, _nativeH);
+            if (shortSide <= 0 || longSide <= 0)
+            {
+                shortSide = Mathf.Min(Screen.width, Screen.height);
+                longSide = Mathf.Max(Screen.width, Screen.height);
+            }
+
+            switch (Orientation)
+            {
+                case ScreenMode.Landscape:
+                    if (Screen.width < Screen.height)
+                        Screen.SetResolution(longSide, shortSide, false);
+                    break;
+                case ScreenMode.Portrait:
+                    if (Screen.width > Screen.height)
+                        Screen.SetResolution(shortSide, longSide, false);
+                    break;
+                default:
+                    // 自动：回到启动时的样子
+                    if (_nativeW > 0 && _nativeH > 0
+                        && (Screen.width != _nativeW || Screen.height != _nativeH))
+                        Screen.SetResolution(_nativeW, _nativeH, false);
+                    break;
+            }
 #elif UNITY_ANDROID && !UNITY_EDITOR
             // 必须用「锁定方向」的值（Portrait / LandscapeLeft），不能只靠
             // autorotateToXXX + AutoRotation。
