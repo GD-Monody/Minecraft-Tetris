@@ -10,6 +10,7 @@
 用法：
     py -3 tools/build.py win        # Windows 版
     py -3 tools/build.py webgl      # WebGL 版
+    py -3 tools/build.py android    # 安卓 APK（IL2CPP + ARM64，增量约 1 分钟）
     py -3 tools/build.py selftest   # 自检
 """
 import io
@@ -22,20 +23,47 @@ import time
 PROJ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UNITY = r"C:\Program Files\Unity\Hub\Editor\2022.3.62f3c1\Editor\Unity.exe"
 
+# 安卓工具链在 D://DeepSeek-Harness//tools//android（SDK / JDK11 / NDK 23.1）。
+# 路径必须走命令行：Unity 批处理只认 EditorPrefs 里的值，光在偏好设置里填不生效。
+ANDROID_TOOLS = r"D:/DeepSeek-Harness/tools/android"
+
 TASKS = {
-    "win": ("MinecraftTetris.EditorTools.BuildScript.BuildWindows", "build_win.log"),
-    "webgl": ("MinecraftTetris.EditorTools.BuildScript.BuildWebGL", "build_webgl.log"),
-    "selftest": ("MinecraftTetris.EditorTools.SelfTest.Run", "selftest.log"),
+    "win": ("MinecraftTetris.EditorTools.BuildScript.BuildWindows", "build_win.log", []),
+    "webgl": ("MinecraftTetris.EditorTools.BuildScript.BuildWebGL", "build_webgl.log", []),
+    "android": ("MinecraftTetris.EditorTools.BuildScript.BuildAndroid", "build_android.log",
+                ["-androidSdkPath", ANDROID_TOOLS + "/sdk",
+                 # 必须 JDK 11：SDK 的 cmdline-tools 是 Java 11 编的，
+                 # 换 17 会在 Gradle 阶段报 "Failed to load native library 'native-platform.dll'"
+                 "-androidJdkPath", ANDROID_TOOLS + "/jdk11",
+                 "-androidNdkPath", ANDROID_TOOLS + "/sdk/ndk/23.1.7779620"]),
+    "selftest": ("MinecraftTetris.EditorTools.SelfTest.Run", "selftest.log", []),
 }
 
 
-def clean_env():
-    """代理会挂住 Unity 的批处理（之前推 git 也栽在这），跑之前清掉。"""
+def clean_env(task):
+    """代理会挂住 Unity 的批处理（之前推 git 也栽在这），跑之前清掉。
+
+    安卓还要额外准备几样，缺一样 Gradle 就起不来：
+      JAVA_HOME         走 jdk11（SDK 的 cmdline-tools 是 11 编的）
+      GRADLE_USER_HOME  需要一份现成的 Gradle 缓存，否则现场下载会卡死
+      ANDROID_USER_HOME .android 不能放 C 盘（Gradle 写 keystore.lock 会被拒）
+      TMP / TEMP        系统临时目录写不了时构建会莫名其妙失败
+    """
     env = dict(os.environ)
     for k in list(env):
         if k.lower() in ("http_proxy", "https_proxy", "all_proxy",
                          "node_options", "node_path", "node_extra_ca_certs"):
             env.pop(k, None)
+
+    if task == "android":
+        tmp = ANDROID_TOOLS + "/tmp"
+        env["JAVA_HOME"] = ANDROID_TOOLS + "/jdk11"
+        env["GRADLE_USER_HOME"] = ANDROID_TOOLS + "/gradle-home"
+        env["ANDROID_USER_HOME"] = ANDROID_TOOLS + "/android-home"
+        env["TMP"] = tmp
+        env["TEMP"] = tmp
+        env["NODE_OPTIONS"] = ""
+        env["ELECTRON_RUN_AS_NODE"] = ""
     return env
 
 
@@ -44,17 +72,17 @@ def run(task):
         print("用法: py -3 tools/build.py <%s>" % "|".join(TASKS))
         return 2
 
-    method, logname = TASKS[task]
+    method, logname, extra = TASKS[task]
     log = os.path.join(PROJ, "Logs", logname)
     os.makedirs(os.path.dirname(log), exist_ok=True)
     if os.path.exists(log):
         os.remove(log)
 
     args = [UNITY, "-batchmode", "-quit", "-projectPath", PROJ,
-            "-executeMethod", method, "-logFile", log]
+            "-executeMethod", method, "-logFile", log] + extra
     t0 = time.time()
     print("[build] %s 开始…" % task)
-    proc = subprocess.run(args, env=clean_env())
+    proc = subprocess.run(args, env=clean_env(task))
     cost = time.time() - t0
 
     text = ""
