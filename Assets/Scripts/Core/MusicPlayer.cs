@@ -228,6 +228,8 @@ namespace MinecraftTetris
                     continue;
 
                 _lastPlayed = clip;
+                // 记一笔曲名：试听新曲、或者反馈“这首难听”时，能对着 Player.log 认出是哪首
+                Debug.Log("[music] 播放 " + clip.name + "（" + Mathf.RoundToInt(clip.length) + " 秒）");
                 _src.clip = clip;
                 _src.volume = 0f;
                 _src.Play();
