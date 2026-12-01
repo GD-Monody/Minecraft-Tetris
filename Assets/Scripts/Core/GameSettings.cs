@@ -255,44 +255,44 @@ namespace MinecraftTetris
         /// </summary>
         public enum MechKind
         {
+            // 顺序就是设置页里的顺序，改这里要同步改 MechKeys / MechLabels / 图标表
             TntExplode = 0,
+            /// <summary>岩浆 / 火焰挨着可燃方块就点着（原版接触点燃）。</summary>
             ContactIgnite = 1,
+            /// <summary>沙类、混凝土粉末受重力下落（2026-11-30 合并成一个开关）。</summary>
             SandFall = 2,
+            /// <summary>原木挨着空气会长出树叶。</summary>
             LeafGrow = 3,
+            /// <summary>水会往低处和两边流。</summary>
             WaterFlow = 4,
+            /// <summary>岩浆会流动（比水慢）。</summary>
             LavaFlow = 5,
-            StructureRestore = 6,
-            BedrockAnchor = 7,
-            BlastProof = 8,
-            GlassCrush = 9,
-            SnowMelt = 10,
-            FireBurn = 11,
-            SpongeSoak = 12,
-
-            /// <summary>侦测器底面贴着 TNT 时把它点燃（原版侦测器输出红石信号）。</summary>
-            ObserverIgnite = 13,
-
-            /// <summary>贴着酸的方块会被一点一点吃掉（锚点方块和防爆方块除外）。</summary>
-            AcidCorrode = 14,
+            /// <summary>酸会流动，并且贴着方块就一点一点把它吃掉。</summary>
+            AcidFlow = 6,
+            /// <summary>燃料会流动（火会顺着液面蔓延）。</summary>
+            FuelFlow = 7,
+            StructureRestore = 8,
+            BedrockAnchor = 9,
+            BlastProof = 10,
+            GlassCrush = 11,
+            SnowMelt = 12,
+            FireBurn = 13,
         }
 
-        /// <summary>开关总数。设置页和自检都按它遍历。</summary>
-        public const int MechCount = 15;
+        public const int MechCount = 14;
 
         static readonly string[] MechKeys =
         {
             "mech.tnt", "mech.ignite", "mech.sand", "mech.leaves", "mech.water",
-            "mech.lava", "mech.structure", "mech.bedrock", "mech.blastproof", "mech.glass",
-            "mech.melt", "mech.fire", "mech.sponge",
-            "mech.observer", "mech.acid",
+            "mech.lava", "mech.acid", "mech.fuel", "mech.structure", "mech.bedrock",
+            "mech.blastproof", "mech.glass", "mech.melt", "mech.fire",
         };
 
         static readonly string[] MechLabels =
         {
             "TNT 爆炸", "接触点火", "重力方块下落", "原木长树叶", "水会流动",
-            "岩浆会流动", "结构方块还原", "锚点钉住不动", "防爆方块炸不掉", "玻璃被压碎",
-            "雪与冰遇岩浆融化", "木头树叶纸会着火", "海绵吸水",
-            "侦测器点燃 TNT", "酸会腐蚀方块",
+            "岩浆会流动", "酸会流动并腐蚀方块", "燃料会流动", "结构方块还原", "锚点钉住不动",
+            "防爆方块炸不掉", "玻璃被压碎", "雪与冰遇岩浆融化", "木头树叶纸会着火",
         };
 
         public static string MechLabel(MechKind kind)
@@ -367,7 +367,6 @@ namespace MinecraftTetris
         /// 但存储上只有 mech.sand 一个键了。
         /// </summary>
         public static bool ConcreteFalls { get { return SandFalls; } }
-        public static bool ObserverIgnites { get { return Mech(MechKind.ObserverIgnite); } }
         public static bool LeavesGrow { get { return Mech(MechKind.LeafGrow); } }
         public static bool WaterFlows { get { return Mech(MechKind.WaterFlow); } }
         public static bool LavaFlows { get { return Mech(MechKind.LavaFlow); } }
@@ -377,7 +376,8 @@ namespace MinecraftTetris
         public static bool GlassCrushes { get { return Mech(MechKind.GlassCrush); } }
         public static bool SnowMelts { get { return Mech(MechKind.SnowMelt); } }
         public static bool FireBurns { get { return Mech(MechKind.FireBurn); } }
-        public static bool SpongeSoaks { get { return Mech(MechKind.SpongeSoak); } }
-        public static bool AcidCorrodes { get { return Mech(MechKind.AcidCorrode); } }
+        /// <summary>酸会流动、也会腐蚀（两件事绑在一个开关上：不流动的酸也啃不到东西）。</summary>
+        public static bool AcidFlows { get { return Mech(MechKind.AcidFlow); } }
+        public static bool FuelFlows { get { return Mech(MechKind.FuelFlow); } }
     }
 }

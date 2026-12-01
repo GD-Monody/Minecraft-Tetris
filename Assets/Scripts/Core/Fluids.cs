@@ -268,7 +268,8 @@ namespace MinecraftTetris
             LastSolidified = solidified;
 
             // 设置里两种流体都关掉了：连计时都不走，省的每隔一段时间白算一遍
-            if (!GameSettings.WaterFlows && !GameSettings.LavaFlows)
+            if (!GameSettings.WaterFlows && !GameSettings.LavaFlows
+                && !GameSettings.AcidFlows && !GameSettings.FuelFlows)
                 return solidified;
 
             _timer += dt;
@@ -334,10 +335,10 @@ namespace MinecraftTetris
                 return GameSettings.WaterFlows;
             if (id == _lavaId && _lavaId > 0)
                 return GameSettings.LavaFlows;
-            // 酸和燃料跟着「水会流动」走：它们和水是一个流动模型、一样快，
-            // 单独再开两个开关只会让设置页越来越长
-            if ((id == _acidId && _acidId > 0) || (id == _fuelId && _fuelId > 0))
-                return GameSettings.WaterFlows;
+            if (id == _acidId && _acidId > 0)
+                return GameSettings.AcidFlows;
+            if (id == _fuelId && _fuelId > 0)
+                return GameSettings.FuelFlows;
             return true;
         }
 
@@ -420,7 +421,7 @@ namespace MinecraftTetris
         /// </summary>
         static bool Corrode(Grid grid)
         {
-            if (_acidId <= 0 || !GameSettings.AcidCorrodes)
+            if (_acidId <= 0 || !GameSettings.AcidFlows)
                 return false;
 
             bool any = false;

@@ -219,8 +219,6 @@ namespace MinecraftTetris
         public event Action BlocksBurned;
         /// <summary>火被水浇灭了（方块还在）。视图层冒白烟、嘶一声。</summary>
         public event Action FireDoused;
-        /// <summary>海绵吸到水了：视图层刷流体层、撒水花（结果见 LastSpongeSoaks）。</summary>
-        public event Action WaterSoaked;
 
         /// <summary>
         /// 这一轮压碎的玻璃格子，随 GlassCrushed 事件一起发。
@@ -241,7 +239,6 @@ namespace MinecraftTetris
         public System.Collections.Generic.List<int> LastBurnedBlocks { get { return Fire.LastBurnedBlocks; } }
 
         /// <summary>最近一次海绵吸水的结果（哪些海绵变湿、各自吸了哪些格）。</summary>
-        public System.Collections.Generic.List<Sponge.Soak> LastSpongeSoaks { get { return Sponge.LastSoaks; } }
 
         /// <summary>
         /// 「抽掉几格之后」那次重力结算的落点，融化雪块和召唤傀儡共用，只在本类里用。
@@ -288,10 +285,6 @@ namespace MinecraftTetris
                 // 岩浆淌到木头 / 羊毛 / 树叶旁边也是同一个道理，点着它们
                 Fire.IgniteContact(Grid);
                 FlushFireIgnited();
-
-                // 水漫到海绵旁边也会被吸掉。吸水不改网格里的固体，只动流体层，
-                // 所以这里只需要刷流体、不用落重力
-                SoakWater();
 
                 // 关掉流动开关后流体被固化成方块（Fluids.SolidifyStatic）。
                 // 它可能本来就是悬空的（水浮在半空流着），变成方块之后要像普通方块一样塌一次，
@@ -687,11 +680,6 @@ namespace MinecraftTetris
                 FlushFireIgnited();
             }
 
-            // 海绵挨着水就把水吸掉。水不占网格，不影响满行判定，
-            // 但海绵自己会变成湿海绵 —— 那是实打实的方块变化。
-            if (!fluidPiece)
-                SoakWater();
-
             // 先记下这一轮要清的行和每行的代表材质，清完再派事件给粒子效果
             var fullRows = new System.Collections.Generic.List<int>();
             var rowBlocks = new System.Collections.Generic.List<int>();
@@ -739,11 +727,6 @@ namespace MinecraftTetris
             // 消行会把整排往下挪，先点火的话记下的坐标就错位了。
             Tnt.PrimeContact(Grid);
             FlushTntPrimed();
-
-            // 侦测器底面压着 TNT 也会把它点着（见 Observer.cs）。
-            // 同样放在消行之后：消行会把整排往下挪，先点火记下的坐标就错位了。
-            if (!fluidPiece && Observer.IgniteTntBelow(Grid) > 0)
-                FlushTntPrimed();
 
             SpawnNext();
         }
@@ -851,21 +834,6 @@ namespace MinecraftTetris
             SettleAfterRemoval();
             BlocksBurned?.Invoke();
             FlushFireIgnited();
-        }
-
-        /// <summary>
-        /// 海绵吸水：全场扫一遍干海绵，把够得着的水吸掉。吸到水的海绵变湿海绵。
-        /// 吸掉的水不占网格，但流体层的画面变了，要通知视图层重画一次。
-        /// </summary>
-        public void SoakWater()
-        {
-            int soaked = Sponge.SoakAll(Grid);
-            if (soaked == 0)
-                return;
-
-            Score += soaked * Sponge.ScorePerWater;
-            FluidChanged?.Invoke();
-            WaterSoaked?.Invoke();
         }
 
         /// <summary>这一帧有没有新点着的方块，有就派给视图层播点火声。</summary>
@@ -1113,7 +1081,6 @@ namespace MinecraftTetris
             Tnt.Reset();
             Structure.Reset();
             Fire.Reset();
-            Sponge.Reset();
             Score = 0;
             LinesCleared = 0;
             GameOver = false;

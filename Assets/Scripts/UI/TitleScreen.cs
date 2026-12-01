@@ -1313,19 +1313,18 @@ namespace MinecraftTetris
         {
             "explosive",              // TNT 爆炸
             "lava",                   // 接触点火
-            "sand",                   // 沙子与沙砾下落
+            "sand",                   // 重力方块下落
             "leaf",                   // 原木长树叶
             "water",                  // 水会流动
             "lava",                   // 岩浆会流动
+            "acid",                   // 酸会流动并腐蚀方块
+            "fuel",                   // 燃料会流动
             "structure_block",        // 结构方块还原
             "reinforced_concrete",    // 锚点钉住不动
             "quenched_steel",         // 防爆方块炸不掉
             "glass",                  // 玻璃被压碎
             "snow",                   // 雪与冰遇岩浆融化
-            "plank",                  // 木头会着火
-            "sponge",                 // 海绵吸水
-            "observer",               // 侦测器点燃 TNT
-            "acid",                   // 酸会腐蚀方块
+            "plank",                  // 木头树叶纸会着火
         };
 
         static int MechIconId(GameSettings.MechKind kind)

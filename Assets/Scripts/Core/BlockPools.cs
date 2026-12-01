@@ -27,7 +27,6 @@ namespace MinecraftTetris
 
         // 侦测器也是「道具」：要跟 TNT 同时在场上才有用。TNT 平均 60 块来一次
         // （特殊池 20% × 每 12 块），侦测器间隔设得比它短一点，场上才总有得压。
-        public const int ObserverEvery = 34;
 
         static int[] _special;
         static int[] _normal;
@@ -44,8 +43,6 @@ namespace MinecraftTetris
         /// <summary>雪块 / 冰的编号。同样不进普通池，按块数定期发，见 MeltEvery。</summary>
         static int _snowId = -1;
         static int _iceId = -1;
-        /// <summary>侦测器编号。不进普通池，按块数定期发，见 ObserverEvery。</summary>
-        static int _observerId = -1;
         /// <summary>铁块 / 铜块编号。它们照旧留在普通池里，只是南瓜头会拉一块过来。</summary>
         static int _ironId = -1;
         static int _copperId = -1;
@@ -55,7 +52,6 @@ namespace MinecraftTetris
         /// <summary>距上一块雪/冰又抽了几块。</summary>
         static int _meltCount;
         /// <summary>距上一块侦测器又抽了几块。</summary>
-        static int _observerCount;
         /// <summary>抽到 TNT 之后，下一次抽必然给红石块 —— 见 NextRandomId。</summary>
         static bool _forceRedstone;
 
@@ -96,12 +92,10 @@ namespace MinecraftTetris
             _glassId = -1;
             _snowId = -1;
             _iceId = -1;
-            _observerId = -1;
             _ironId = -1;
             _copperId = -1;
             _glassCount = 0;
             _meltCount = 0;
-            _observerCount = 0;
             _forceRedstone = false;
             for (int i = 0; i < blocks.Length; i++)
             {
@@ -166,12 +160,7 @@ namespace MinecraftTetris
                 }
                 // 南瓜 / 雕纹南瓜现在就是普通方块：傀儡玩法是原版 MC 的东西，已经去掉，
                 // 它们不再需要定期发牌（2026-11-30）。
-                if (n == "observer")
-                {
-                    // 侦测器不进普通池：它得和 TNT 碰上才有戏，混在三百多种里等于不存在
-                    _observerId = i + 1;
-                    continue;
-                }
+                // 侦测器现在就是普通方块：点燃 TNT 的机制已经去掉了，不再单独发牌。
                 if (n == "iron_block")
                 {
                     // 铁块 / 铜块不拿出来：它们本来就是普通砖，偶尔自然出现也能拿去凑傀儡。
@@ -196,7 +185,7 @@ namespace MinecraftTetris
                       " 基岩 " + _bedrockId + " 结构 " + _structureId + " 玻璃 " + _glassId +
                       " 雪 " + _snowId + " 冰 " + _iceId +
                       " 铁块 " + _ironId + " 铜块 " + _copperId +
-                      " 侦测器 " + _observerId);
+                      " 侦测器 " + BlockCatalog.ObserverId);
         }
 
         /// <summary>抽一个材质编号。每隔 SpecialEvery 个方块抽一次特殊池，水和岩浆在特殊池里占比较高。</summary>
@@ -261,8 +250,6 @@ namespace MinecraftTetris
                 _glassCount++;
             if (_snowId > 0 || _iceId > 0)
                 _meltCount++;
-            if (_observerId > 0)
-                _observerCount++;
 
             if (_glassId > 0 && _glassCount >= GlassEvery)
             {
@@ -277,12 +264,6 @@ namespace MinecraftTetris
                 if (_snowId > 0 && _iceId > 0)
                     return Random.value < 0.5f ? _snowId : _iceId;
                 return _snowId > 0 ? _snowId : _iceId;
-            }
-
-            if (_observerId > 0 && _observerCount >= ObserverEvery)
-            {
-                _observerCount = 0;
-                return _observerId;
             }
 
             if (_normal.Length == 0)

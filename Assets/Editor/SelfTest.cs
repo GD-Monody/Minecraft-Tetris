@@ -804,8 +804,8 @@ namespace MinecraftTetris.EditorTools
             Check("酸和燃料算液体（落定后会进流体层）",
                   Fluids.IsFluid(acidIdT) && Fluids.IsFluid(fuelIdT));
 
-            bool corrodeWas = GameSettings.Mech(GameSettings.MechKind.AcidCorrode);
-            GameSettings.SetMech(GameSettings.MechKind.AcidCorrode, true);
+            bool corrodeWas = GameSettings.Mech(GameSettings.MechKind.AcidFlow);
+            GameSettings.SetMech(GameSettings.MechKind.AcidFlow, true);
 
             // 酸腐蚀：2×1×1 的小格子，酸没地方流，只能贴着石头慢慢啃
             var gAcid = new Grid(2, 1, 1);
@@ -835,7 +835,7 @@ namespace MinecraftTetris.EditorTools
             Check("钢筋混凝土这类硬材料酸啃不动", gAcidHard.Get(1, 0, 0) == hardId);
 
             // 关掉开关就不腐蚀
-            GameSettings.SetMech(GameSettings.MechKind.AcidCorrode, false);
+            GameSettings.SetMech(GameSettings.MechKind.AcidFlow, false);
             var gAcidOff = new Grid(2, 1, 1);
             Fluids.Reset();
             Fluids.Prepare(gAcidOff);
@@ -844,7 +844,7 @@ namespace MinecraftTetris.EditorTools
             for (int i = 0; i < 200; i++)
                 Fluids.Tick(gAcidOff, 0.1f);
             Check("关掉开关酸就不腐蚀", gAcidOff.Get(1, 0, 0) == 1);
-            GameSettings.SetMech(GameSettings.MechKind.AcidCorrode, corrodeWas);
+            GameSettings.SetMech(GameSettings.MechKind.AcidFlow, corrodeWas);
 
             // 水挡不住爆炸了（2026-12-01 去掉的设定）
             var gWetTnt = new Grid(5, 5, 1);
@@ -1616,7 +1616,9 @@ namespace MinecraftTetris.EditorTools
 
             // ---------- 特殊方块机制开关 ----------
             // 2026-11-30：傀儡召唤去掉（原版 MC 机制）、混凝土并进重力开关，16 → 14
-            Check("机制开关一共十五项", GameSettings.MechCount == 15);
+            // 2026-12-01：海绵吸水、侦测器点燃 TNT 两条机制去掉；
+            // 酸 / 燃料各自独立成开关（酸的腐蚀绑在「酸会流动」这个开关上）
+            Check("机制开关一共十四项", GameSettings.MechCount == 14);
 
             int mechSand = 0, mechLog = 0, mechObsidian = 0;
             for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
@@ -1771,20 +1773,6 @@ namespace MinecraftTetris.EditorTools
             Check("关掉玻璃压碎就不碎",
                 Glass.Crush(gGlassOff) == 0 && gGlassOff.Get(2, 0, 0) == glassId);
             GameSettings.SetMech(GameSettings.MechKind.GlassCrush, true);
-
-            // ---------- 侦测器（2026-11-30 补回方块后重新启用）----------
-            Check("方块表里有侦测器", BlockCatalog.ObserverId > 0);
-
-            var gObs = new Grid(5, 4, 1);
-            gObs.Set(2, 0, 0, Tnt.TntId);
-            gObs.Set(2, 1, 0, BlockCatalog.ObserverId);
-            int obsFired = Observer.IgniteTntBelow(gObs);
-            Check("侦测器底面压着 TNT 就点着它", obsFired == 1 && Tnt.FuseProgress(2, 0, 0) >= 0f);
-
-            var gObsMiss = new Grid(5, 4, 1);
-            gObsMiss.Set(2, 0, 0, Tnt.TntId);
-            gObsMiss.Set(1, 1, 0, BlockCatalog.ObserverId);   // 斜上方，激发面没贴着
-            Check("没贴住激发面就不点", Observer.IgniteTntBelow(gObsMiss) == 0);
 
             // ---------- 混凝土粉末（2026-11-30 补回）----------
             int powderId = BlockCatalog.FindId("white_concrete_powder");
@@ -2160,35 +2148,6 @@ namespace MinecraftTetris.EditorTools
             Check("上面被压着，火苗只长到和方块齐平（不插进上一格）",
                   fireFlat.vertexCount == 8 && Mathf.Abs(flatY - 0.5f) < 0.001f);
             Check("埋在方块堆里就一片都不画", GridView.BuildFireMesh(0).vertexCount == 0);
-
-            // ---------- 海绵（2026-11-30 补回方块后重新启用）----------
-            Check("方块表里有海绵和湿海绵", Sponge.SpongeId > 0 && Sponge.WetSpongeId > 0);
-
-            // 水是记在 Fluids 那一层的（格子本身是空的），所以水要用 SetAmount 灌，
-            // 不能 grid.Set 成水方块 —— 那样海绵会把这一格当成实心方块，绕不过去。
-            var gSponge = new Grid(7, 3, 1);
-            Fluids.Reset();
-            Fluids.Prepare(gSponge);
-            gSponge.Set(3, 1, 0, Sponge.SpongeId);
-            for (int x = 0; x < 7; x++)
-                Fluids.SetAmount(x, 0, 0, Fluids.MaxAmount, Fluids.WaterId);
-            Sponge.Reset();
-            int soaked = Sponge.SoakAll(gSponge);
-            Check("海绵把周围的水吸干并变成湿海绵",
-                  soaked > 0 && gSponge.Get(3, 1, 0) == Sponge.WetSpongeId);
-            Check("吸过的位置不再留水", Fluids.AmountAt(3, 0, 0) == 0);
-
-            GameSettings.SetMech(GameSettings.MechKind.SpongeSoak, false);
-            var gSponge2 = new Grid(7, 3, 1);
-            Fluids.Reset();
-            Fluids.Prepare(gSponge2);
-            gSponge2.Set(3, 1, 0, Sponge.SpongeId);
-            for (int x = 0; x < 7; x++)
-                Fluids.SetAmount(x, 0, 0, Fluids.MaxAmount, Fluids.WaterId);
-            Sponge.Reset();
-            Check("关掉海绵开关就不吸水",
-                  Sponge.SoakAll(gSponge2) == 0 && gSponge2.Get(3, 1, 0) == Sponge.SpongeId);
-            GameSettings.SetMech(GameSettings.MechKind.SpongeSoak, true);
 
             // 拨回全开，别把开关状态留给玩家
             for (int i = 0; i < GameSettings.MechCount; i++)
