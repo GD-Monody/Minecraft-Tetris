@@ -130,7 +130,89 @@ def retime(tok, beats):
     return f"{base}:{beats}"
 
 
-def arrange(text, intro=4, reps=2, outro=4):
+# 每首的引子用不同「起法」，否则十一首的开头会像同一个模板：
+#   leadfirst  主奏独奏两小节，铺底和低音第 3 小节才进
+#   motion     伴奏织体（分解和弦 / 拨弦 / 竖琴）先独自走两小节
+#   drone      只有低音长音，别的都不进
+#   pad        只有铺底和弦慢慢铺开，主奏第 5 小节才进
+#   bell       钟琴先敲两下当信号，铺底垫在底下
+#   pickuphalf 铺底 + 低音从头走，主奏第 3 小节先出一个长音
+INTRO_PLAN = {
+    "leaf_01": "drone",         # 05 钢琴独白：大提琴低音先亮，钢琴第 5 小节才开口
+    "leaf_02": "motion",        # 06 钢琴+拨弦：拨弦先走
+    "leaf_03": "pad",           # 07 中提琴四重奏：弦乐先慢慢铺开
+    "leaf_04": "motion",        # 08 长笛+竖琴：竖琴先走
+    "leaf_05": "pad",           # 09 电钢+颤音：颤音弦乐先铺
+    "leaf_06": "leadfirst",     # 10 双簧管：双簧管先自己吹两句
+    "leaf_07": "pickuphalf",    # 11 单簧管：拨弦从头走，单簧管第 3 小节先出一个长音
+    "leaf_08": "bell",          # 12 竖琴+弦乐：钟琴先敲两下
+    "substrata_17": "pickuphalf",   # 13 钢琴+弦乐
+    "substrata_18": "pad",          # 14 电钢分解：GM pad 先铺
+    "substrata_19": "leadfirst",    # 15 弦乐+小提琴：小提琴先独奏
+}
+
+
+def intro_lines(role, name, bars, core, plan, half):
+    """按方案生成引子（4 小节 = half*2 拍），返回若干行。"""
+    total = half * 2
+    n = len(bars)
+    a = first_token(bars[0])
+    b = first_token(bars[min(n - 1, 2)])
+    sustain = name in SUSTAINED
+    h1 = bars[0:2] if n >= 2 else bars
+    h2 = bars[2:4] if n >= 4 else bars[-2:]
+
+    rest_all = f"0:{total} |"
+    rest_half = f"0:{half} |"
+
+    def held(tok):
+        return f"{retime(tok, half)} |" if tok else f"0:{half} |"
+
+    def run(bs):
+        return " | ".join(bs) + " |"
+
+    if role == "lead":
+        if plan == "leadfirst":
+            return [run(core[:2]), "0 0 0 0 | 0 0 0 0 |"]
+        if plan == "bell" and name == "bell":
+            t1 = first_token(core[0])
+            t2 = first_token(core[min(len(core) - 1, 2)])
+            l1 = f"{retime(t1, 1)} 0 0 0 |" if t1 else "0 0 0 0 |"
+            l2 = f"{retime(t2, 1)} 0 0 0 |" if t2 else "0 0 0 0 |"
+            return [l1, l2]
+        if plan == "pickuphalf":
+            t = first_token(core[0])
+            return [f"0:{half} {retime(t, half)} |" if t else rest_half]
+        return [rest_all]
+
+    if role == "pad":
+        if plan == "drone":
+            return [rest_all]
+        if plan in ("leadfirst", "motion"):
+            return [rest_half, held(b) if sustain else run(h2)]
+        if sustain:
+            return [f"{retime(a, half)} {retime(b, half)} |"] if a and b else [rest_all]
+        return [run(h1), run(h2)]
+
+    if role == "bass":
+        if plan == "drone":
+            return [f"{retime(a, half)} {retime(b, half)} |"] if (sustain and a and b) else [run(h1), run(h2)]
+        if sustain:
+            return [rest_half, held(b)] if plan in ("leadfirst", "motion", "pad", "bell") \
+                else [f"{retime(a, half)} {retime(b, half)} |"]
+        return [rest_half, run(h2)] if plan in ("leadfirst",) else [run(h1), run(h2)]
+
+    if role == "motion":
+        if plan == "drone":
+            return [rest_all]
+        if plan in ("leadfirst", "motion"):
+            return [run(h1), run(h2)]
+        return [rest_half, run(h2)]
+
+    return [rest_all]
+
+
+def arrange(text, intro=4, reps=2, outro=4, plan="pickuphalf"):
     header, blocks = parse(text)
     lines = list(header)
     lines.append("")
@@ -146,40 +228,10 @@ def arrange(text, intro=4, reps=2, outro=4):
         lines.append(head)
 
         # ---- 引子 ----
-        # 铺底和弦**两小节一个**。为什么不做成一小节一个：弦乐音源每个音自带 0.4~1 秒
-        # 渐强，一小节换一次就是每秒一次「涨-断」，也就是听感上的「一顿一顿」。
-        # 两小节一个和弦，整段引子只换一次。
-        if role == "lead":
-            # 主奏在第 3 小节进一个长音（引子的「起句」），到第 5 小节才正式起旋律。
-            # 一直休止到第 5 小节的话，前面四小节只剩铺底，音量会比正题低十几 dB，
-            # 听起来像「没声了」而不是「在铺垫」。
-            first = first_token(core[0])
-            if first is None:
-                lines.append(f"0:{half_beats * 2} |")
-            else:
-                lines.append(f"0:{half_beats} {retime(first, half_beats)} |")
-        elif role == "bass" and name in SUSTAINED:
-            a = first_token(bars[0])
-            b = first_token(bars[min(len(bars) - 1, intro // 2)])
-            if a is None or b is None:
-                lines.append(f"0:{half_beats * 2} |")
-            else:
-                lines.append(f"{retime(a, half_beats)} {retime(b, half_beats)} |")
-        elif role in ("bass", "motion"):
-            # 拨弦低音 / 竖琴 / 分解和弦这类连续织体：引子里照原样走
-            for i in range(0, min(intro, len(bars)), 4):
-                lines.append(" | ".join(bars[i:i + 4]) + " |")
-        elif role == "pad" and name not in SUSTAINED:
-            # 钢琴和弦 / 电钢和弦：一小节一个，别硬拉长
-            for i in range(0, min(intro, len(bars)), 4):
-                lines.append(" | ".join(bars[i:i + 4]) + " |")
-        else:
-            a = first_token(bars[0])
-            b = first_token(bars[min(len(bars) - 1, intro // 2)])
-            if a is None or b is None:
-                lines.append(f"0:{half_beats * 2} |")
-            else:
-                lines.append(f"{retime(a, half_beats)} {retime(b, half_beats)} |")
+        # 每首用不同的起法（见 INTRO_PLAN），铺底和弦统一两小节一个 ——
+        # 弦乐音源每个音自带 0.4~1 秒渐强，一小节换一次就是每秒一次「涨-断」。
+        for line in intro_lines(role, name, bars, core, plan, half_beats):
+            lines.append(line)
 
         # ---- 正文 ----
         new_bars = []
@@ -218,12 +270,16 @@ def main():
         elif a == "--outro" and i + 1 < len(args):
             outro = int(args[i + 1])
 
+    # 引子方案按**输出文件名**查表（输出才是最终曲名，源文件是核心谱的名字）
+    key = os.path.splitext(os.path.basename(dst))[0]
+    plan = INTRO_PLAN.get(key, "pickuphalf")
+
     text = open(src, encoding="utf-8").read()
-    result = arrange(text, intro, reps, outro)
+    result = arrange(text, intro, reps, outro, plan)
     os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
     with open(dst, "w", encoding="utf-8") as f:
         f.write(result)
-    print(dst, "->", intro + 16 * reps + outro, "小节")
+    print(dst, "->", intro + 16 * reps + outro, "小节，引子方案", plan)
 
 
 if __name__ == "__main__":
