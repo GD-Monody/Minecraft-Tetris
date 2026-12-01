@@ -46,6 +46,39 @@ SFZ = {
 GAIN = {"piano": 1.0, "strings": 0.55, "violin": 0.6, "cello": 0.5,
         "bell": 0.5, "bass": 0.6, "epiano": 0.8, "pad": 0.6}
 
+def synth_ir(sr, rt60=2.0):
+    """合成一条混响脉冲响应（指数衰减噪声 + 轻微高频收敛）。
+
+    为什么不用现成 IR 文件：只需要「填缝」这一件事，不需要音乐厅的空间感。
+    指数衰减噪声足够把换和弦时的空档糊住，而且不占仓库。
+    """
+    n = int(sr * rt60)
+    t = np.arange(n, dtype="float32") / sr
+    rng = np.random.default_rng(20261201)
+    ir = rng.standard_normal(n).astype("float32") * np.exp(-6.9 * t / rt60).astype("float32")
+    # 三点低通，高频衰减快一点，尾巴才不会「嘶」
+    ir = np.convolve(ir, np.array([0.25, 0.5, 0.25], dtype="float32"), mode="same")
+    ir /= np.sqrt(float((ir ** 2).sum())) + 1e-9
+    return ir
+
+
+def add_reverb(data, sr, wet=0.35, rt60=2.0):
+    """离线卷积混响。data 是 (n, 2)。"""
+    ir = synth_ir(sr, rt60)
+    n = len(data) + len(ir) - 1
+    nfft = 1 << (n - 1).bit_length()
+    IR = np.fft.rfft(ir, nfft)
+    wet_data = np.empty_like(data)
+    for c in range(data.shape[1]):
+        X = np.fft.rfft(data[:, c], nfft)
+        wet_data[:, c] = np.fft.irfft(X * IR, nfft)[:len(data)]
+    dry_rms = float(np.sqrt((data ** 2).mean()))
+    wet_rms = float(np.sqrt((wet_data ** 2).mean()))
+    if wet_rms > 1e-9:
+        wet_data *= dry_rms / wet_rms
+    return data * (1.0 - wet) + wet_data * wet
+
+
 SR = 44100
 TARGET_RMS_DB = -14.5
 
@@ -72,13 +105,55 @@ def render_gm(mid, out_wav, gain=0.8, reverb=0.35):
     return out_wav
 
 
-def stem_midi(txt):
+# 长音类声部：导出 MIDI 时把每个音往后拖一点，让上一个和弦压进下一个和弦的起音里。
+# 这是解决「一顿一顿」的关键 —— 弦乐是每小节换一个和弦的长音，音源起音本身有 0.4~1 秒的
+# 渐强，前一个音又刚好在小节线上被掐断，于是每拍一次「涨-断-涨」。
+# 拖长之后前一个和弦还在响，新和弦在上面渐入，接缝就没了。
+PAD_VOICES = {"strings", "pad", "violin", "cello"}
+OVERLAP_BEATS = 0.9
+
+
+def extend_pad_notes(score):
+    """把长音声部的音符拖到下一个和弦里面去，但同一音高只拖到下一个音开始为止。
+
+    为什么不能一律拖长：连续两个和弦常常共用音（比如 (1 3 5) → (3 5 7)），
+    同一个音高前后重叠时，前一个音的 note-off 会把后一个音一起掐掉，
+    结果是整段静音 —— 一开始就是这么把引子最后两秒搞成空白的。
+    """
+    for part in score.parts:
+        notes = sorted(part.notes, key=lambda n: n.beat)
+        groups = []
+        for n in notes:
+            if groups and abs(groups[-1][0] - n.beat) < 1e-6:
+                groups[-1][1].append(n)
+            else:
+                groups.append([n.beat, [n]])
+
+        for i, (beat, group) in enumerate(groups):
+            if i + 1 >= len(groups):
+                continue
+            next_beat, next_group = groups[i + 1]
+            next_pitches = set()
+            for n in next_group:
+                next_pitches.update(n.pitches)
+            for n in group:
+                end = beat + n.beats
+                target = next_beat + OVERLAP_BEATS
+                if any(p in next_pitches for p in n.pitches):
+                    target = min(target, next_beat - 0.02)
+                if target > end:
+                    n.beats += target - end
+
+
+def stem_midi(txt, voice=None):
     """单声部谱面 -> MIDI（复用引擎的 export_midi）。"""
     import export_midi
     from score import Score
     out = tempfile.mktemp(suffix=".mid")
     with open(txt, encoding="utf-8") as f:
         score = Score(f.read())
+    if voice in PAD_VOICES:
+        extend_pad_notes(score)
     export_midi.export(score, out)
     return out
 
@@ -101,7 +176,7 @@ def main():
     for f in files:
         voice = f.rsplit("_", 1)[-1].replace(".txt", "")     # substrata_17_2_piano.txt -> piano
         path = os.path.join(stems_dir, f)
-        mid = stem_midi(path)
+        mid = stem_midi(path, voice)
 
         tmp_wav = tempfile.mktemp(suffix=".wav")
         sfz = SFZ.get(voice)
@@ -115,6 +190,12 @@ def main():
         data, sr = sf.read(tmp_wav, dtype="float32", always_2d=True)
         if sr != SR:
             raise RuntimeError("采样率不一致: " + str(sr))
+
+        # 弦乐 / 铺底类：加一层混响。这些声部是按小节换和弦的长音，
+        # 音源本身没有混响，note-off 一掐就留一个空档，听起来一顿一顿。
+        # 混响尾巴正好填上那个空当，顺带把几个声部黏在一起。
+        if voice in ("strings", "pad", "violin", "cello"):
+            data = add_reverb(data, SR, wet=0.45 if voice != "cello" else 0.32, rt60=2.4)
 
         mono = data.mean(axis=1)
         peak = float(np.abs(mono).max())

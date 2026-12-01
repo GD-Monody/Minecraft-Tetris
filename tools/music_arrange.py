@@ -75,42 +75,83 @@ def trim_tail_rests(bars):
     return bars[:end]
 
 
+def first_token(bar):
+    """取一小节里的第一个记号（和弦或单音），丢掉休止和多余音符。
+
+    和弦是 "(1 3 5):4" 这种带空格的写法，不能直接 split，否则会切成 "(1" / "3" / "5):4"。
+    """
+    s = bar.strip()
+    if s.startswith("("):
+        end = s.find(")")
+        if end < 0:
+            return None
+        tok = s[:end + 1]
+        rest = s[end + 1:]
+        if rest.startswith(":"):
+            tok += ":" + rest[1:].split()[0]
+        return tok
+    for tok in s.split():
+        if tok == "|" or tok == "0" or tok.startswith("0:"):
+            continue
+        return tok
+    return None
+
+
+def retime(tok, beats):
+    """把记号改成指定拍数：'(1 3 5):4' -> '(1 3 5):8'，'1,:2' -> '1,:8'。"""
+    base = tok.split(":")[0] if ":" in tok else tok
+    return f"{base}:{beats}"
+
+
 def arrange(text, intro=4, reps=2, outro=4):
     header, blocks = parse(text)
     lines = list(header)
     lines.append("")
 
     body_len = 16 * reps
+    half_beats = max(1, intro // 2) * 4        # 引子里「一个和弦」占几拍
 
     for head, bars in blocks:
         name = head[1:].split()[0]
         melodic = name in MELODIC
         core = trim_tail_rests(bars) if melodic else list(bars)
 
-        new_bars = []
+        lines.append(head)
 
-        # 引子：主奏声部全休止；低音乐器只走最后两小节（先铺底、再落地）
-        for i, b in enumerate(bars[:intro]):
-            if melodic:
-                new_bars.append(rest_bar())
-            elif name in ("cello", "bass") and i < max(0, intro - 2):
-                new_bars.append(rest_bar())
+        # ---- 引子 ----
+        # 铺底和弦**两小节一个**，主奏全休止，低音在后半段进来。
+        # 为什么不做成一小节一个和弦：弦乐音源每个音有自己的渐强，
+        # 一小节换一次就是每秒一次「涨-断」，也就是听感上的「一顿一顿」。
+        # 两小节一个和弦，整段引子只有一次换和弦。
+        if melodic:
+            lines.append(f"0:{half_beats * 2} |")
+        elif name in ("cello", "bass"):
+            root = first_token(bars[min(len(bars) - 1, intro // 2)])
+            if root is None:
+                lines.append(f"0:{half_beats * 2} |")
             else:
-                new_bars.append(b)
+                lines.append(f"0:{half_beats} {retime(root, half_beats)} |")
+        else:
+            a = first_token(bars[0])
+            b = first_token(bars[min(len(bars) - 1, intro // 2)])
+            if a is None or b is None:
+                lines.append(f"0:{half_beats * 2} |")
+            else:
+                lines.append(f"{retime(a, half_beats)} {retime(b, half_beats)} |")
 
-        # 正文：主奏按「去掉留白后的核心」循环，铺底按完整 16 小节循环
+        # ---- 正文 ----
+        new_bars = []
         for i in range(body_len):
             src = core[i % len(core)]
             new_bars.append(rest_bar() if (melodic and is_rest(src)) else src)
 
-        # 尾奏：主奏只留一句收束（核心最后一个小节），其余休止；铺底照抄核心末四小节
+        # ---- 尾奏 ----
         if melodic:
             new_bars.append(core[-1])
             new_bars.extend([rest_bar()] * max(0, outro - 1))
         else:
             new_bars.extend(bars[-outro:])
 
-        lines.append(head)
         for i in range(0, len(new_bars), 4):
             chunk = new_bars[i:i + 4]
             lines.append(" | ".join(chunk) + " |")

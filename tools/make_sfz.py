@@ -9,8 +9,12 @@ VSCO 的采样是稀疏的：小提琴合奏只有 A2 / B2 / D3 / F#3 / G2 / A3 
     susvib_A2_v1_1.wav             -> 音名 A2，力度层 1
     ..._F#3_v2.wav                 -> 音名 F#3
 
-用法：
-    py -3 tools/make_sfz.py <采样目录> <输出.sfz> [--name 显示名]
+用法（当前两条实际在用的命令）：
+    py -3 tools/make_sfz.py ".../Violin Section/susVib" ".../Violin Section/violin_susvib.sfz" --release 2.0
+    py -3 tools/make_sfz.py ".../Cello Section/susVib"  ".../Cello Section/cello_susvib.sfz"   --release 1.0
+
+release 给这么长是为了让上一个和弦拖进下一个和弦的起音里 —— 弦乐是每小节换和弦的长音，
+掐在拍点上换就变成一下一下地「涨-断」。
 """
 
 import os
@@ -40,7 +44,7 @@ def parse_note(name):
     return midi, layer
 
 
-def build(sample_dir, out_sfz, display_name):
+def build(sample_dir, out_sfz, display_name, attack=0.01, release=1.2):
     files = sorted(f for f in os.listdir(sample_dir) if f.lower().endswith(".wav"))
     entries = []
     for f in files:
@@ -86,7 +90,11 @@ def build(sample_dir, out_sfz, display_name):
         # 采样写绝对路径。相对路径看着干净，但 sfizz 是按进程工作目录解析的、
         # 不是按 sfz 所在目录 —— 从别处调用就整库读不到，还不报错，只渲染出静音。
         abs_path = os.path.abspath(path).replace("\\", "/")
-        lines.append(f"<region> sample={abs_path} lokey={lo} hikey={hi} pitch_keycenter={midi}")
+        # 包络：长音采样在 note-off 时如果立刻掐断，每个和弦换气的地方都会留一个洞，
+        # 听起来就是「一顿一顿」。给一个 1 秒级的 release，让上一和弦的尾巴拖进
+        # 下一和弦的起音里，接缝就听不出来了。attack 只给一点点，别削掉弓头。
+        lines.append(f"<region> sample={abs_path} lokey={lo} hikey={hi} pitch_keycenter={midi} "
+                     f"ampeg_attack={attack} ampeg_release={release}")
 
     lines.append("")
 
@@ -94,8 +102,8 @@ def build(sample_dir, out_sfz, display_name):
     with open(out_sfz, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
-    print(f"{os.path.basename(out_sfz)}: {len(pitches)} 个 region，"
-          f"音域 {pitches[0]}~{pitches[-1]}（MIDI），采样 {len(entries)} 个")
+    print(f"{os.path.basename(out_sfz)}: attack={attack}s release={release}s，"
+          f"{len(pitches)} 个 region，音域 {pitches[0]}~{pitches[-1]}（MIDI）")
 
 
 def main():
@@ -104,7 +112,13 @@ def main():
 
     sample_dir, out_sfz = sys.argv[1], sys.argv[2]
     name = os.path.splitext(os.path.basename(out_sfz))[0]
-    build(sample_dir, out_sfz, name)
+    attack, release = 0.01, 1.2
+    for i, a in enumerate(sys.argv):
+        if a == "--attack" and i + 1 < len(sys.argv):
+            attack = float(sys.argv[i + 1])
+        elif a == "--release" and i + 1 < len(sys.argv):
+            release = float(sys.argv[i + 1])
+    build(sample_dir, out_sfz, name, attack, release)
 
 
 if __name__ == "__main__":
