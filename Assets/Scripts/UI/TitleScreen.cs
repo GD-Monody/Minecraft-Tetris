@@ -1325,6 +1325,7 @@ namespace MinecraftTetris
             "plank",                  // 木头会着火
             "sponge",                 // 海绵吸水
             "observer",               // 侦测器点燃 TNT
+            "acid",                   // 酸会腐蚀方块
         };
 
         static int MechIconId(GameSettings.MechKind kind)
@@ -1965,8 +1966,7 @@ namespace MinecraftTetris
                     Ids = new[] { BlockCatalog.WaterId },
                     Title = "水",
                     // 数字、英文两侧不留空格：IMGUI 只在这类空格处才断行
-                    Desc = "往低处和两边流，碰到源岩浆会凝固成淬火钢。"
-                        + "会浇灭旁边的火（木头还留着）。炸药上方有水时，它爆炸不会破坏任何方块。",
+                    Desc = "往低处和两边流，碰到源岩浆会凝固成淬火钢。会浇灭旁边的火（木头还留着）。",
                 },
                 new GuideItem
                 {
@@ -1979,7 +1979,8 @@ namespace MinecraftTetris
                 {
                     Ids = new[] { BlockCatalog.AcidId },
                     Title = "酸",
-                    Desc = "流动性和水一样。黄绿色的那滩别和青色的水搞混。",
+                    Desc = "流动性和水一样，贴着方块就一点点把它吃掉；"
+                        + "钢筋混凝土、铆接钢板、淬火钢这三样它啃不动。",
                 },
                 new GuideItem
                 {
@@ -2975,8 +2976,10 @@ namespace MinecraftTetris
             if (_renaming)
             {
                 GUI.Label(new Rect(bx, hintY + Pg(2f), Pg(56f), Pg(30f)), "名字", _rowLabelStyle);
-                _renameText = NameField(new Rect(bx + Pg(58f), hintY, Pg(300f), Pg(32f)), _renameText);
+                // 回车必须在画输入框**之前**读：GUI.TextField 拿到焦点后会把 KeyDown
+                // 事件用掉，之后再查 Event.current 就成了 Used，按回车没反应（用户报的）
                 bool enter = EnterPressed();
+                _renameText = NameField(new Rect(bx + Pg(58f), hintY, Pg(300f), Pg(32f)), _renameText);
                 if (enter || TutBtn(new Rect(bx + Pg(370f), hintY, Pg(70f), Pg(32f)), "确定", _btnStyle))
                 {
                     MoldData.Rename(_moldSel, _renameText);
@@ -3223,9 +3226,10 @@ namespace MinecraftTetris
             {
                 var box = new Rect(colX, by - Pg(48f), colW, Pg(40f));
                 DrawRect(box, new Color(0f, 0f, 0f, 0.6f));
+                // 同上：先读回车，再画输入框
+                bool enter2 = EnterPressed();
                 _renameText = NameField(new Rect(box.x + Pg(6f), box.y + Pg(4f),
                     box.width - Pg(120f), Pg(32f)), _renameText);
-                bool enter2 = EnterPressed();
                 if (enter2 || TutBtn(new Rect(box.xMax - Pg(110f), box.y + Pg(4f), Pg(50f), Pg(32f)), "确定", _btnStyle))
                 {
                     MoldData.Rename(_moldSel, _renameText);
