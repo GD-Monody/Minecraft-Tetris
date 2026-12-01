@@ -1,23 +1,26 @@
-"""批量生成「钢琴 + 弦乐」风格的 BGM 谱面。
+"""按「每首一个风格」生成核心谱（16 小节素材）。
 
-手写八份谱太费时间，而且容易越写越像；这里把「配器 + 声部写法」固定成模板，
-用不同的调式 / 速度 / 和声进行 / 旋律动机拼出不同的曲子。
+之前八首用的是同一个模板（弦乐铺底 + 钢琴旋律 + 大提琴 + 钟琴），
+换的只有调式、速度和旋律型，所以听起来像同一首的变奏。
 
-每首的结构（16 小节）：
-    strings  长音铺底（和声）
-    piano    旋律（4 种动机之一，按和声落音）
-    cello    低音（根音 + 五音）
-    bell     稀疏点缀（第 9 小节起）
+现在把「配器」也当成一个维度：每首固定一套乐器 + 一种织体，
+从音色上就分得开，同时都保持安静的基调：
 
-产物：D:/music/scores/core/leaf_01.jianpu ... leaf_08.jianpu（16 小节核心谱）
+    leaf_01  钢琴独白      Dm 70   钢琴旋律 + 大提琴长音（没有铺底）
+    leaf_02  拨弦          Am 84   钢琴旋律 + 拨弦四分音符 + 弱中提琴
+    leaf_03  中提琴四重奏  Cm 66   中提琴旋律 + 弦乐铺底 + 大提琴
+    leaf_04  长笛与竖琴    Gm 78   长笛旋律 + 竖琴琶音 + 大提琴
+    leaf_05  电钢与颤音    Fm 82   电钢琶音 + 颤音弦乐铺底 + 钟琴
+    leaf_06  双簧管与钢琴  Bm 88   双簧管旋律 + 钢琴琶音 + 大提琴
+    leaf_07  单簧管        Em 74   单簧管旋律 + 钢琴和弦 + 拨弦低音
+    leaf_08  竖琴与弦乐    Dm 90   竖琴琶音 + 弦乐铺底 + 钟琴（无主旋律）
 
-核心谱只是素材：加引子、拉长到 1:40~2:20 由 tools/music_arrange.py 负责。
-两步分开，改旋律的时候只跑这一步，不会把排好的长度覆盖掉。
+产物：D:/music/scores/core/leaf_01.jianpu ... leaf_08.jianpu
+核心谱只有 16 小节，加引子 / 拉长由 tools/music_arrange.py 负责。
 """
 
 import os
 
-# 音级 -> 和声（根、三音、五音），简谱级数写法。大调/小调都按 @key 换算。
 # 和弦用「绝对音级」写：1~7 是本八度，8 以上是升八度（8 = 高八度的 1）。
 # 这样 VI 级和弦就是 (6, 8, 10)，不会被写成低八度的 1 和 3。
 PROGRESSIONS = {
@@ -27,7 +30,7 @@ PROGRESSIONS = {
     "i-III-VII-iv": [(1, 3, 5), (3, 5, 7), (7, 9, 11), (4, 6, 8)],
 }
 
-# 旋律动机：每个动机是「每小节 4 拍的音符序列」，用级数偏移表示相对和弦根音
+# 旋律动机：每个动机是四小节一轮，(相对和弦根音的音级偏移, 拍数)
 MOTIFS = {
     "arch": [  # 上行再下行
         [(0, 1), (2, 1), (4, 1), (2, 1)],
@@ -55,6 +58,7 @@ MOTIFS = {
     ],
 }
 
+
 def degree_to_jianpu(deg):
     """音级 1~7 写成简谱；超过 7 升八度加 '，小于 1 降八度加 ,。
 
@@ -70,81 +74,161 @@ def degree_to_jianpu(deg):
     return str(d)
 
 
+def beats_str(beats):
+    return str(int(beats)) if float(beats).is_integer() else str(beats)
+
+
+def note(deg, beats):
+    return degree_to_jianpu(deg) + ":" + beats_str(beats)
+
+
 def chord_cell(notes, beats):
-    return "(" + " ".join(degree_to_jianpu(n) for n in notes) + "):" + str(beats)
+    return "(" + " ".join(degree_to_jianpu(n) for n in notes) + "):" + beats_str(beats)
 
 
-def build(key, bpm, progression_name, motif_name, title_comment):
-    prog = PROGRESSIONS[progression_name]
-    motif = MOTIFS[motif_name]
+# ---------------- 织体（每种返回 16 个小节的文本，不带小节线） ----------------
 
-    lines = []
-    lines.append("@key " + key)
-    lines.append("@meter 4/4")
-    lines.append("@tempo " + str(bpm))
-    lines.append("@reverb 0.42")
-    lines.append("")
+def pat_chords(prog, bars):
+    return [chord_cell(prog[b % len(prog)], 4) for b in range(bars)]
 
-    # strings：每小节一个长和弦
-    lines.append("[strings gain=0.30 verb=0.58]")
-    for bar in range(16):
-        ch = prog[bar % len(prog)]
-        lines.append(chord_cell(ch, 4) + " |")
-    lines.append("")
 
-    # cello：低八度根音，两拍一次（低音只给根音，加五音会和弦乐打架）
-    lines.append("[cello gain=0.34 verb=0.30 pan=-0.14]")
-    for bar in range(16):
-        root = prog[bar % len(prog)][0]
-        r = degree_to_jianpu(root - 7)
-        lines.append(f"{r}:2 {r}:2 |")
-    lines.append("")
+def pat_bass_whole(prog, bars):
+    return [note(prog[b % len(prog)][0] - 7, 4) for b in range(bars)]
 
-    # piano：动机按小节循环，落音跟着和弦走
-    lines.append("[piano gain=0.50 verb=0.42]")
-    for bar in range(16):
-        root = prog[bar % len(prog)][0]
-        pattern = motif[bar % len(motif)]
-        cells = []
-        for offset, beats in pattern:
-            cells.append(degree_to_jianpu(root + offset) + ":" + (str(int(beats)) if float(beats).is_integer() else str(beats)))
-        lines.append(" ".join(cells) + " |")
-    lines.append("")
 
-    # bell：后八小节每两小节一个音
-    lines.append("[bell gain=0.13 verb=0.6 pan=0.18]")
-    for bar in range(16):
-        if bar >= 8 and bar % 2 == 0:
-            root = prog[bar % len(prog)][0]
-            note = degree_to_jianpu(root + 7)
-            lines.append(f"{note}:1 0 0 0 |")
+def pat_bass_half(prog, bars):
+    out = []
+    for b in range(bars):
+        r = prog[b % len(prog)][0] - 7
+        out.append(note(r, 2) + " " + note(r, 2))
+    return out
+
+
+def pat_bass_pizz(prog, bars):
+    """四分音符的根音 / 五音交替，拨弦用。"""
+    out = []
+    for b in range(bars):
+        root = prog[b % len(prog)][0] - 7
+        out.append(" ".join([note(root, 1), note(root + 4, 1),
+                             note(root, 1), note(root + 4, 1)]))
+    return out
+
+
+def pat_arp8(prog, bars, oct_shift=7):
+    """八分音符分解和弦：根-五-三-五，一小节八个音。"""
+    out = []
+    order = [0, 4, 2, 4, 0, 4, 2, 4]
+    for b in range(bars):
+        root = prog[b % len(prog)][0] + oct_shift
+        out.append(" ".join(note(root + o, 0.5) for o in order))
+    return out
+
+
+def pat_melody(motif, prog, bars, oct_shift=0):
+    out = []
+    for b in range(bars):
+        root = prog[b % len(prog)][0] + oct_shift
+        out.append(" ".join(note(root + off, beat) for off, beat in motif[b % len(motif)]))
+    return out
+
+
+def pat_sparkle(prog, bars, oct_shift=7):
+    out = []
+    for b in range(bars):
+        if b % 2 == 0:
+            root = prog[b % len(prog)][0] + oct_shift
+            out.append(note(root, 1) + " 0 0 0")
         else:
-            lines.append("0 0 0 0 |")
+            out.append("0 0 0 0")
+    return out
 
-    return "\n".join(lines) + "\n"
 
-
-PLANS = [
-    ("Dm", 76, "i-VI-III-VII", "arch", "D 小调 / 76bpm / 拱形旋律 —— 偏安静"),
-    ("Em", 88, "i-III-VII-iv", "sigh", "E 小调 / 88bpm / 叹息式下行"),
-    ("Cm", 72, "i-VII-VI-V", "pulse", "C 小调 / 72bpm / 重复音推进，最沉的一首"),
-    ("Gm", 92, "i-iv-VII-III", "leap", "G 小调 / 92bpm / 有跳进的旋律"),
-    ("Am", 84, "i-VI-III-VII", "sigh", "A 小调 / 84bpm / 叹息式，和 17 同调不同速"),
-    ("Fm", 80, "i-iv-VII-III", "arch", "F 小调 / 80bpm / 拱形旋律"),
-    ("Bm", 96, "i-III-VII-iv", "pulse", "B 小调 / 96bpm / 稍快，推进感"),
-    ("Cm", 68, "i-VII-VI-V", "leap", "C 小调 / 68bpm / 最慢的一首"),
+# ---------------- 风格表 ----------------
+# parts 每项：(声部名, 织体, gain, pan, verb)
+STYLES = [
+    dict(name="leaf_01", key="Dm", bpm=70, prog="i-VI-III-VII", motif="arch",
+         parts=[("piano", "melody", 0.52, 0.0, 0.42),
+                ("cello", "bass_whole", 0.30, -0.14, 0.30)]),
+    dict(name="leaf_02", key="Am", bpm=84, prog="i-VII-VI-V", motif="pulse",
+         parts=[("piano", "melody", 0.50, 0.0, 0.40),
+                ("pizz", "bass_pizz", 0.32, -0.18, 0.28),
+                ("viola", "chords", 0.16, 0.16, 0.55)]),
+    dict(name="leaf_03", key="Cm", bpm=66, prog="i-iv-VII-III", motif="sigh",
+         parts=[("viola", "melody_low", 0.46, 0.06, 0.45),
+                ("strings", "chords", 0.26, 0.0, 0.58),
+                ("cello", "bass_half", 0.30, -0.16, 0.30)]),
+    dict(name="leaf_04", key="Gm", bpm=78, prog="i-III-VII-iv", motif="arch",
+         parts=[("flute", "melody", 0.46, 0.10, 0.40),
+                ("harp", "arp8", 0.34, -0.12, 0.45),
+                ("cello", "bass_whole", 0.26, -0.18, 0.28)]),
+    dict(name="leaf_05", key="Fm", bpm=82, prog="i-VI-III-VII", motif="pulse",
+         parts=[("epiano", "arp8", 0.40, 0.12, 0.45),
+                ("trem", "chords", 0.22, -0.10, 0.55),
+                ("bell", "sparkle", 0.14, 0.20, 0.60),
+                ("bass", "bass_whole", 0.26, -0.16, 0.20)]),
+    dict(name="leaf_06", key="Bm", bpm=88, prog="i-iv-VII-III", motif="sigh",
+         parts=[("oboe", "melody", 0.44, 0.08, 0.40),
+                ("piano", "arp8", 0.32, -0.10, 0.45),
+                ("cello", "bass_half", 0.26, -0.18, 0.28)]),
+    dict(name="leaf_07", key="Em", bpm=74, prog="i-VII-VI-V", motif="leap",
+         parts=[("clarinet", "melody", 0.46, 0.06, 0.42),
+                ("piano", "chords", 0.26, -0.08, 0.45),
+                ("pizz", "bass_pizz", 0.26, -0.18, 0.26)]),
+    dict(name="leaf_08", key="Dm", bpm=90, prog="i-III-VII-iv", motif="arch",
+         parts=[("harp", "arp8", 0.36, 0.10, 0.45),
+                ("strings", "chords", 0.26, 0.0, 0.55),
+                ("cello", "bass_half", 0.26, -0.18, 0.28),
+                ("bell", "sparkle", 0.12, 0.22, 0.62)]),
 ]
+
+BARS = 16
+
+
+def build(style):
+    prog = PROGRESSIONS[style["prog"]]
+    motif = MOTIFS[style["motif"]]
+
+    lines = ["@key " + style["key"], "@meter 4/4", "@tempo " + str(style["bpm"]),
+             "@reverb 0.42", ""]
+
+    for voice, pattern, gain, pan, verb in style["parts"]:
+        lines.append(f"[{voice} gain={gain} verb={verb} pan={pan}]")
+
+        if pattern == "melody":
+            bars = pat_melody(motif, prog, BARS)
+        elif pattern == "melody_low":
+            # 中提琴的音区比小提琴低，旋律整体下移一个八度，免得高音发紧
+            bars = pat_melody(motif, prog, BARS, oct_shift=-7)
+        elif pattern == "chords":
+            bars = pat_chords(prog, BARS)
+        elif pattern == "bass_whole":
+            bars = pat_bass_whole(prog, BARS)
+        elif pattern == "bass_half":
+            bars = pat_bass_half(prog, BARS)
+        elif pattern == "bass_pizz":
+            bars = pat_bass_pizz(prog, BARS)
+        elif pattern == "arp8":
+            bars = pat_arp8(prog, BARS)
+        elif pattern == "sparkle":
+            bars = pat_sparkle(prog, BARS)
+        else:
+            raise ValueError("不认识的织体: " + pattern)
+
+        for i in range(0, len(bars), 4):
+            lines.append(" | ".join(bars[i:i + 4]) + " |")
+        lines.append("")
+
+    return "\n".join(lines)
 
 
 def main():
     out_dir = "D:/music/scores/core"
     os.makedirs(out_dir, exist_ok=True)
-    for i, (key, bpm, prog, motif, comment) in enumerate(PLANS, start=1):
-        text = build(key, bpm, prog, motif, comment)
-        path = os.path.join(out_dir, "leaf_%02d.jianpu" % i)
+    for st in STYLES:
+        path = os.path.join(out_dir, st["name"] + ".jianpu")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
-        print(path, key, bpm, motif)
+            f.write(build(st))
+        print(path, st["key"], st["bpm"], "+".join(p[0] for p in st["parts"]))
 
 
 if __name__ == "__main__":

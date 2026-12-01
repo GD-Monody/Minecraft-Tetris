@@ -20,8 +20,35 @@
 import os
 import sys
 
-# 主奏声部：引子里让它们歇着，把「开口」留给后面的正式段落
-MELODIC = {"piano", "epiano", "violin", "bell", "pluck", "synth", "organ", "flute"}
+# 引子里怎么处理某个声部，按「它在这一首里干什么」判断，而不是只看乐器名 ——
+# 中提琴在《中提琴四重奏》里是主旋律，在《拨弦》那首里只是铺底和弦。
+# 判断依据是第一小节的内容：带和弦记号 = 铺底；起手就休止 = 主奏；
+# 拨弦 / 竖琴 / 震音 = 连续的伴奏织体，引子里照原样走；其余按低音处理。
+BASS_VOICES = {"cello", "bass", "pizz", "contrabass"}
+MOTION_VOICES = {"harp", "trem"}
+# 能持续发声的乐器（长音）与一碰就衰减的乐器（钢琴 / 拨弦 / 钟琴）要区别对待：
+# 前者在引子里拉一个两小节的长和弦才稳，后者拉两小节只会响一下就没了。
+SUSTAINED = {"strings", "pad", "violin", "viola", "trem", "cello", "bass",
+             "flute", "oboe", "clarinet", "organ"}
+
+
+def note_count(bar):
+    n = 0
+    for tok in bar.replace("(", " ").replace(")", " ").split():
+        if tok in ("|", "0") or tok.startswith("0:"):
+            continue
+        n += 1
+    return n
+
+
+def role_of(name, bars):
+    if "(" in bars[0]:
+        return "pad"
+    if name in BASS_VOICES:
+        return "bass"
+    if name in MOTION_VOICES or note_count(bars[0]) >= 6:
+        return "motion"      # 分解和弦之类的连续织体，引子里照原样走会有生气
+    return "lead"
 
 
 def parse(text):
@@ -113,24 +140,39 @@ def arrange(text, intro=4, reps=2, outro=4):
 
     for head, bars in blocks:
         name = head[1:].split()[0]
-        melodic = name in MELODIC
-        core = trim_tail_rests(bars) if melodic else list(bars)
+        role = role_of(name, bars)
+        core = trim_tail_rests(bars) if role == "lead" else list(bars)
 
         lines.append(head)
 
         # ---- 引子 ----
-        # 铺底和弦**两小节一个**，主奏全休止，低音在后半段进来。
-        # 为什么不做成一小节一个和弦：弦乐音源每个音有自己的渐强，
-        # 一小节换一次就是每秒一次「涨-断」，也就是听感上的「一顿一顿」。
-        # 两小节一个和弦，整段引子只有一次换和弦。
-        if melodic:
-            lines.append(f"0:{half_beats * 2} |")
-        elif name in ("cello", "bass"):
-            root = first_token(bars[min(len(bars) - 1, intro // 2)])
-            if root is None:
+        # 铺底和弦**两小节一个**。为什么不做成一小节一个：弦乐音源每个音自带 0.4~1 秒
+        # 渐强，一小节换一次就是每秒一次「涨-断」，也就是听感上的「一顿一顿」。
+        # 两小节一个和弦，整段引子只换一次。
+        if role == "lead":
+            # 主奏在第 3 小节进一个长音（引子的「起句」），到第 5 小节才正式起旋律。
+            # 一直休止到第 5 小节的话，前面四小节只剩铺底，音量会比正题低十几 dB，
+            # 听起来像「没声了」而不是「在铺垫」。
+            first = first_token(core[0])
+            if first is None:
                 lines.append(f"0:{half_beats * 2} |")
             else:
-                lines.append(f"0:{half_beats} {retime(root, half_beats)} |")
+                lines.append(f"0:{half_beats} {retime(first, half_beats)} |")
+        elif role == "bass" and name in SUSTAINED:
+            a = first_token(bars[0])
+            b = first_token(bars[min(len(bars) - 1, intro // 2)])
+            if a is None or b is None:
+                lines.append(f"0:{half_beats * 2} |")
+            else:
+                lines.append(f"{retime(a, half_beats)} {retime(b, half_beats)} |")
+        elif role in ("bass", "motion"):
+            # 拨弦低音 / 竖琴 / 分解和弦这类连续织体：引子里照原样走
+            for i in range(0, min(intro, len(bars)), 4):
+                lines.append(" | ".join(bars[i:i + 4]) + " |")
+        elif role == "pad" and name not in SUSTAINED:
+            # 钢琴和弦 / 电钢和弦：一小节一个，别硬拉长
+            for i in range(0, min(intro, len(bars)), 4):
+                lines.append(" | ".join(bars[i:i + 4]) + " |")
         else:
             a = first_token(bars[0])
             b = first_token(bars[min(len(bars) - 1, intro // 2)])
@@ -143,10 +185,10 @@ def arrange(text, intro=4, reps=2, outro=4):
         new_bars = []
         for i in range(body_len):
             src = core[i % len(core)]
-            new_bars.append(rest_bar() if (melodic and is_rest(src)) else src)
+            new_bars.append(rest_bar() if (role == "lead" and is_rest(src)) else src)
 
         # ---- 尾奏 ----
-        if melodic:
+        if role == "lead":
             new_bars.append(core[-1])
             new_bars.extend([rest_bar()] * max(0, outro - 1))
         else:

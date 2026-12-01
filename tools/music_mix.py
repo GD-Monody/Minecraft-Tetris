@@ -31,11 +31,18 @@ GM_SF2 = os.path.join(D_MUSIC, "tools", "sf2", "GeneralUser-GS.sf2")
 SALAMANDER = os.path.join(D_MUSIC, "tools", "SalamanderGrandPiano-master",
                           "Salamander Grand Piano V3.sfz")
 VSCO = os.path.join(D_MUSIC, "tools", "VSCO-2-CE-master", "Strings")
+WIND = os.path.join(D_MUSIC, "tools", "VSCO-2-CE-master", "Woodwinds")
 SFZ = {
-    "victory": None,
     "violin": os.path.join(VSCO, "Violin Section", "violin_susvib.sfz"),
     "strings": os.path.join(VSCO, "Violin Section", "violin_susvib.sfz"),
+    "viola": os.path.join(VSCO, "Viola Section", "viola_susvib.sfz"),
+    "pizz": os.path.join(VSCO, "Viola Section", "viola_pizz.sfz"),
+    "trem": os.path.join(VSCO, "Viola Section", "viola_trem.sfz"),
     "cello": os.path.join(VSCO, "Cello Section", "cello_susvib.sfz"),
+    "harp": os.path.join(VSCO, "Harp", "harp.sfz"),
+    "flute": os.path.join(WIND, "Flute", "flute_susvib.sfz"),
+    "oboe": os.path.join(WIND, "Oboe", "oboe_vib.sfz"),
+    "clarinet": os.path.join(WIND, "Clarinet", "clarinet_suslong.sfz"),
     "piano": SALAMANDER,
     # 这几个没有专门音源，走 GM
     "epiano": None, "bell": None, "bass": None, "pad": None, "organ": None,
@@ -43,8 +50,16 @@ SFZ = {
 }
 
 # 各轨的相对音量（混音时乘上去）。弦乐群通常要比钢琴低一档，否则糊成一团。
-GAIN = {"piano": 1.0, "strings": 0.55, "violin": 0.6, "cello": 0.5,
+GAIN = {"piano": 1.0, "strings": 0.58, "violin": 0.6, "cello": 0.5,
+        "viola": 0.62, "pizz": 0.6, "trem": 0.55, "harp": 0.6,
+        "flute": 0.7, "oboe": 0.62, "clarinet": 0.62,
         "bell": 0.5, "bass": 0.6, "epiano": 0.8, "pad": 0.6}
+
+# 混响湿度：按乐器分。钢琴 / 钟琴本身有尾音，少给一点；长音声部多给，用来糊接缝。
+REVERB_WET = {"strings": 0.45, "pad": 0.45, "violin": 0.45, "viola": 0.45,
+              "trem": 0.42, "cello": 0.32, "bass": 0.18,
+              "flute": 0.42, "oboe": 0.42, "clarinet": 0.42, "harp": 0.36,
+              "pizz": 0.26, "epiano": 0.3, "bell": 0.22}
 
 def synth_ir(sr, rt60=2.0):
     """合成一条混响脉冲响应（指数衰减噪声 + 轻微高频收敛）。
@@ -109,7 +124,8 @@ def render_gm(mid, out_wav, gain=0.8, reverb=0.35):
 # 这是解决「一顿一顿」的关键 —— 弦乐是每小节换一个和弦的长音，音源起音本身有 0.4~1 秒的
 # 渐强，前一个音又刚好在小节线上被掐断，于是每拍一次「涨-断-涨」。
 # 拖长之后前一个和弦还在响，新和弦在上面渐入，接缝就没了。
-PAD_VOICES = {"strings", "pad", "violin", "cello"}
+PAD_VOICES = {"strings", "pad", "violin", "viola", "cello", "trem",
+              "flute", "oboe", "clarinet"}
 OVERLAP_BEATS = 0.9
 
 
@@ -194,8 +210,9 @@ def main():
         # 弦乐 / 铺底类：加一层混响。这些声部是按小节换和弦的长音，
         # 音源本身没有混响，note-off 一掐就留一个空档，听起来一顿一顿。
         # 混响尾巴正好填上那个空当，顺带把几个声部黏在一起。
-        if voice in ("strings", "pad", "violin", "cello"):
-            data = add_reverb(data, SR, wet=0.45 if voice != "cello" else 0.32, rt60=2.4)
+        wet = REVERB_WET.get(voice, 0.0)
+        if wet > 0:
+            data = add_reverb(data, SR, wet=wet, rt60=2.4)
 
         mono = data.mean(axis=1)
         peak = float(np.abs(mono).max())
