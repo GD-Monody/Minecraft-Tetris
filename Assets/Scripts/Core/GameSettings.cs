@@ -261,38 +261,36 @@ namespace MinecraftTetris
             ContactIgnite = 1,
             /// <summary>沙类、混凝土粉末受重力下落（2026-11-30 合并成一个开关）。</summary>
             SandFall = 2,
-            /// <summary>原木挨着空气会长出树叶。</summary>
-            LeafGrow = 3,
             /// <summary>水会往低处和两边流。</summary>
-            WaterFlow = 4,
+            WaterFlow = 3,
             /// <summary>岩浆会流动（比水慢）。</summary>
-            LavaFlow = 5,
+            LavaFlow = 4,
             /// <summary>酸会流动，并且贴着方块就一点一点把它吃掉。</summary>
-            AcidFlow = 6,
+            AcidFlow = 5,
             /// <summary>燃料会流动（火会顺着液面蔓延）。</summary>
-            FuelFlow = 7,
-            StructureRestore = 8,
-            BedrockAnchor = 9,
-            BlastProof = 10,
-            GlassCrush = 11,
-            SnowMelt = 12,
-            FireBurn = 13,
+            FuelFlow = 6,
+            StructureRestore = 7,
+            BedrockAnchor = 8,
+            BlastProof = 9,
+            GlassCrush = 10,
+            SnowMelt = 11,
+            FireBurn = 12,
         }
 
-        public const int MechCount = 14;
+        public const int MechCount = 13;
 
         static readonly string[] MechKeys =
         {
-            "mech.tnt", "mech.ignite", "mech.sand", "mech.leaves", "mech.water",
+            "mech.tnt", "mech.ignite", "mech.sand", "mech.water",
             "mech.lava", "mech.acid", "mech.fuel", "mech.structure", "mech.bedrock",
             "mech.blastproof", "mech.glass", "mech.melt", "mech.fire",
         };
 
         static readonly string[] MechLabels =
         {
-            "TNT 爆炸", "接触点火", "重力方块下落", "原木长树叶", "水会流动",
+            "炸药爆炸", "接触点火", "重力方块下落", "水会流动",
             "岩浆会流动", "酸会流动并腐蚀方块", "燃料会流动", "结构方块还原", "锚点钉住不动",
-            "防爆方块炸不掉", "玻璃被压碎", "雪与冰遇岩浆融化", "木头树叶纸会着火",
+            "防爆方块炸不掉", "玻璃被压碎", "雪与冰遇岩浆融化", "易燃物会着火",
         };
 
         public static string MechLabel(MechKind kind)
@@ -367,7 +365,6 @@ namespace MinecraftTetris
         /// 但存储上只有 mech.sand 一个键了。
         /// </summary>
         public static bool ConcreteFalls { get { return SandFalls; } }
-        public static bool LeavesGrow { get { return Mech(MechKind.LeafGrow); } }
         public static bool WaterFlows { get { return Mech(MechKind.WaterFlow); } }
         public static bool LavaFlows { get { return Mech(MechKind.LavaFlow); } }
         public static bool StructureRestores { get { return Mech(MechKind.StructureRestore); } }

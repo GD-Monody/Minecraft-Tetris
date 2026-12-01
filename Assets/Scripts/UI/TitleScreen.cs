@@ -1311,10 +1311,9 @@ namespace MinecraftTetris
         /// <summary>机制行左边那枚图标用哪块方块。下标和 GameSettings.MechKind 一一对应。</summary>
         static readonly string[] MechIconNames =
         {
-            "explosive",              // TNT 爆炸
+            "explosive",              // 炸药爆炸
             "lava",                   // 接触点火
             "sand",                   // 重力方块下落
-            "leaf",                   // 原木长树叶
             "water",                  // 水会流动
             "lava",                   // 岩浆会流动
             "acid",                   // 酸会流动并腐蚀方块
@@ -1324,7 +1323,7 @@ namespace MinecraftTetris
             "quenched_steel",         // 防爆方块炸不掉
             "glass",                  // 玻璃被压碎
             "snow",                   // 雪与冰遇岩浆融化
-            "plank",                  // 木头树叶纸会着火
+            "plank",                  // 易燃物会着火
         };
 
         static int MechIconId(GameSettings.MechKind kind)

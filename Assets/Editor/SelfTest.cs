@@ -1143,101 +1143,6 @@ namespace MinecraftTetris.EditorTools
             Check("爆炸后普通方块照炸", gBlast.Get(4, 6, 0) == 0);
             Tnt.Reset();
 
-            // 原木长树叶
-            // 前面的「机制开关」测试可能把长叶关掉了，这里显式打开（测完还原）
-            bool leafGrowWas = GameSettings.Mech(GameSettings.MechKind.LeafGrow);
-            GameSettings.SetMech(GameSettings.MechKind.LeafGrow, true);
-            Foliage.Init();
-            int oakLog = BlockCatalog.FindId("log"), oakLeaves = BlockCatalog.FindId("leaf");
-            Check("方块表里有原木和树叶", oakLog > 0 && oakLeaves > 0);
-            Check("原木长出的是树叶", Foliage.LeafIdFor(oakLog) == oakLeaves);
-            Check("普通方块一律不长", Foliage.LeafIdFor(stoneId) == 0);
-            Check("树叶不进随机材质池（不会整块掉下来）",
-                System.Array.IndexOf(BlockPools.Normal, oakLeaves) < 0 &&
-                System.Array.IndexOf(BlockPools.Special, oakLeaves) < 0);
-
-            var gLeaf = new Grid(9, 9, 1);
-            gLeaf.Set(4, 4, 0, oakLog);
-            Foliage.LastGrown.Clear();
-            int grew = Foliage.GrowAround(gLeaf, 4, 4, 0, oakLog);
-            Check("空地上长出 1 片树叶", grew == 1 && Foliage.LastGrown.Count == 1);
-            Vector3Int leafPos = Foliage.LastGrown[0];
-            Check("树叶挨着木头、不是长在自身那格",
-                gLeaf.Get(leafPos.x, leafPos.y, leafPos.z) == oakLeaves &&
-                Mathf.Max(Mathf.Abs(leafPos.x - 4), Mathf.Abs(leafPos.y - 4)) == 1);
-
-            var gFull = new Grid(5, 5, 1);
-            for (int x = 0; x < 5; x++)
-            {
-                for (int y = 0; y < 5; y++)
-                    gFull.Set(x, y, 0, stoneId);
-            }
-            gFull.Set(2, 2, 0, oakLog);
-            Check("周围没有空地就不长", Foliage.GrowAround(gFull, 2, 2, 0, oakLog) == 0);
-
-            var gCorner = new Grid(3, 3, 1);
-            gCorner.Set(0, 0, 0, oakLog);
-            Check("贴着场地左下角也不越界", Foliage.GrowAround(gCorner, 0, 0, 0, oakLog) == 1);
-
-            // 只长面相邻的格：四个侧面和正上方都被占死，斜上方空着也不该长
-            var gSide = new Grid(5, 5, 1);
-            gSide.Set(2, 2, 0, oakLog);
-            gSide.Set(1, 2, 0, stoneId);
-            gSide.Set(3, 2, 0, stoneId);
-            gSide.Set(2, 3, 0, stoneId);
-            Check("只剩斜上方空着时，不长（树叶不隔空）",
-                Foliage.GrowAround(gSide, 2, 2, 0, oakLog) == 0);
-
-            // 整块结算：先把木头写进网格（真实流程里落定时已经写好了）
-            var gPiece = new Grid(9, 9, 1);
-            var logPiece = new Piece(PieceType.I, oakLog, 2, 2, 0);
-            for (int i = 0; i < logPiece.Cells.Length; i++)
-            {
-                Vector3Int c = logPiece.WorldCell(i);
-                gPiece.Set(c.x, c.y, c.z, oakLog);
-            }
-            Check("一块 4 格原木长出 4 片树叶", Foliage.Grow(gPiece, logPiece) == 4);
-
-            bool distinct = true;
-            for (int i = 0; i < Foliage.LastGrown.Count && distinct; i++)
-            {
-                for (int j = i + 1; j < Foliage.LastGrown.Count; j++)
-                {
-                    if (Foliage.LastGrown[i] == Foliage.LastGrown[j])
-                    {
-                        distinct = false;
-                        break;
-                    }
-                }
-            }
-            Check("每片叶子落在不同的格子里", distinct && Foliage.LastGrown.Count == 4);
-
-            // 大模具不会一次刷出一整面叶子墙：一次落定有上限
-            var bigCells = new Vector3Int[16];
-            for (int i = 0; i < 16; i++)
-                bigCells[i] = new Vector3Int(i % 4, i / 4, 0);
-            var gMold = new Grid(12, 12, 1);
-            var moldPiece = new Piece(bigCells, "big", PieceType.I, oakLog, 3, 3, 0);
-            for (int i = 0; i < moldPiece.Cells.Length; i++)
-            {
-                Vector3Int c = moldPiece.WorldCell(i);
-                gMold.Set(c.x, c.y, c.z, oakLog);
-            }
-            Check("16 格的大模具也只长 " + Foliage.MaxLeavesPerLock + " 片",
-                Foliage.Grow(gMold, moldPiece) == Foliage.MaxLeavesPerLock);
-
-            // 不是原木的方块整块结算什么都不长
-            var gStone = new Grid(9, 9, 1);
-            var stonePiece = new Piece(PieceType.O, stoneId, 2, 2, 0);
-            for (int i = 0; i < stonePiece.Cells.Length; i++)
-            {
-                Vector3Int c = stonePiece.WorldCell(i);
-                gStone.Set(c.x, c.y, c.z, stoneId);
-            }
-            Check("石头方块不会长叶子",
-                Foliage.Grow(gStone, stonePiece) == 0 && Foliage.LastGrown.Count == 0);
-
-            GameSettings.SetMech(GameSettings.MechKind.LeafGrow, leafGrowWas);
 
             // 锚点方块（钢筋混凝土）：消除时钉在原地不跟着下落，但自己被消掉时照样消失
             int bedrockId = BlockCatalog.BedrockId;
@@ -1618,7 +1523,8 @@ namespace MinecraftTetris.EditorTools
             // 2026-11-30：傀儡召唤去掉（原版 MC 机制）、混凝土并进重力开关，16 → 14
             // 2026-12-01：海绵吸水、侦测器点燃 TNT 两条机制去掉；
             // 酸 / 燃料各自独立成开关（酸的腐蚀绑在「酸会流动」这个开关上）
-            Check("机制开关一共十四项", GameSettings.MechCount == 14);
+            // 2026-12-01：海绵吸水、侦测器点火、原木长树叶三条机制都去掉了
+            Check("机制开关一共十三项", GameSettings.MechCount == 13);
 
             int mechSand = 0, mechLog = 0, mechObsidian = 0;
             for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
@@ -1657,21 +1563,6 @@ namespace MinecraftTetris.EditorTools
                 !Gravity.Settle(gMechSand) && gMechSand.Get(2, 4, 0) == mechSand);
             GameSettings.SetMech(GameSettings.MechKind.SandFall, true);
             Check("开关拨回来沙子会掉", Gravity.Settle(gMechSand) && gMechSand.Get(2, 0, 0) == mechSand);
-
-            // 原木长树叶
-            var gMechLeaf = new Grid(9, 9, 1);
-            var mechLeafPiece = new Piece(PieceType.O, mechLog, 4, 4, 0);
-            // 树叶只从「网格里还是原木」的格子长，所以先把那块原木摆进网格
-            for (int i = 0; i < mechLeafPiece.Cells.Length; i++)
-            {
-                Vector3Int lc = mechLeafPiece.WorldCell(i);
-                gMechLeaf.Set(lc.x, lc.y, lc.z, mechLog);
-            }
-            Foliage.Init();
-            GameSettings.SetMech(GameSettings.MechKind.LeafGrow, false);
-            Check("关掉原木长叶就不长", Foliage.Grow(gMechLeaf, mechLeafPiece) == 0);
-            GameSettings.SetMech(GameSettings.MechKind.LeafGrow, true);
-            Check("开关拨回来原木会发芽", Foliage.Grow(gMechLeaf, mechLeafPiece) > 0);
 
             // 水与岩浆流动
             Fluids.Reset();

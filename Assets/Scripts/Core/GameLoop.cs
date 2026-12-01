@@ -207,8 +207,6 @@ namespace MinecraftTetris
         public event Action<Vector3Int> TntPrimed;
         /// <summary>TNT 炸了：参数是这一处的爆心与被炸掉的格子。</summary>
         public event Action<Tnt.Blast> TntExploded;
-        /// <summary>原木长出了树叶：视图层照着 Foliage.LastGrown 刷那几格。</summary>
-        public event Action FoliageGrew;
         /// <summary>玻璃被压碎了：视图层照着 LastGlassCrushed 刷那几格、播音效、撒碎块。</summary>
         public event Action GlassCrushed;
         /// <summary>雪块/冰被岩浆化掉了：视图层照着 LastSnowMelted 刷那几格、播嘶声、撒碎块。</summary>
@@ -656,11 +654,6 @@ namespace MinecraftTetris
             LastGravityMoves.Clear();
             if (Gravity.Settle(Grid, LastGravityMoves))
                 GravitySettled?.Invoke();
-
-            // 原木长树叶。放在消行之前：树叶补满的行当场就消，
-            // 否则那片行要等下一块落定才消，看起来像卡住了。
-            if (!fluidPiece && Foliage.Grow(Grid, Current) > 0)
-                FoliageGrew?.Invoke();
 
             // 玻璃被压着就碎。放在判满行之前：玻璃碎了上面的沙会接着掉，
             // 掉下来的方块可能正好补满一行，晚一步判就得多等一块。

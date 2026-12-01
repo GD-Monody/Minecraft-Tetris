@@ -410,9 +410,6 @@ namespace MinecraftTetris
             // -tnttest：场上摆一颗 TNT + 一块红石，看引信闪白、爆炸范围和连锁
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-tnttest") >= 0)
                 RunTntTest();
-            // -leaftest：摆一块原木并让它长树叶
-            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-leaftest") >= 0)
-                RunLeafTest();
             // -bedrocktest：底层铺满，左列中间夹基岩、右列同样高度作对照
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-bedrocktest") >= 0)
                 RunBedrockTest();
@@ -480,7 +477,7 @@ namespace MinecraftTetris
             // 而点「开始游戏」开新局又会 Grid.Clear() 把刚摆好的场面一起清掉 —— 单给 -tnttest 什么都看不见。
             string[] sceneTests =
             {
-                "-sandtest", "-reacttest", "-tnttest", "-leaftest", "-bedrocktest", "-structuretest",
+                "-sandtest", "-reacttest", "-tnttest", "-bedrocktest", "-structuretest",
                 "-blocktest", "-fluidtest", "-yawtest", "-pitchtest", "-glasstest", "-glassdroptest",
                 "-melttest", "-firetest", "-cellrottest",
                 "-cleartest",
@@ -514,7 +511,6 @@ namespace MinecraftTetris
             _loop.FluidReacted += OnFluidReacted;
             _loop.TntPrimed += OnTntPrimed;
             _loop.TntExploded += OnTntExploded;
-            _loop.FoliageGrew += OnFoliageGrew;
             _loop.GlassCrushed += OnGlassCrushed;
             _loop.SnowMelted += OnSnowMelted;
             _loop.FireIgnited += OnFireIgnited;
@@ -1726,45 +1722,6 @@ namespace MinecraftTetris
                       " 左下=强化深板岩 右下=命令方块，炸完看这七个还在不在");
         }
 
-        /// <summary>调试用：摆一块原木，结算一次长树叶，肉眼核对树叶贴图和生长位置。</summary>
-        void RunLeafTest()
-        {
-            if (_loop == null || _view == null)
-                return;
-
-            int oakLog = -1;
-            for (int i = 0; i < BlockCatalog.Blocks.Length; i++)
-            {
-                if (BlockCatalog.Blocks[i].Name == "oak_log")
-                {
-                    oakLog = i + 1;
-                    break;
-                }
-            }
-            if (oakLog <= 0)
-            {
-                Debug.Log("[leaftest] 方块表里找不到 oak_log");
-                return;
-            }
-
-            int cx = _loop.Grid.SizeX / 2;
-            int cy = Mathf.Min(6, Mathf.Max(2, _loop.Grid.SizeY - 6));
-            int cz = _loop.Grid.SizeZ / 2;
-
-            // 摆一块 I 型原木（4 格），落定后每格长一片，能看出叶子往哪几个方向长
-            var piece = new Piece(PieceType.I, oakLog, cx, cy, cz);
-            for (int i = 0; i < piece.Cells.Length; i++)
-            {
-                Vector3Int c = piece.WorldCell(i);
-                if (_loop.Grid.InBounds(c.x, c.y, c.z))
-                    _loop.Grid.Set(c.x, c.y, c.z, oakLog);
-            }
-
-            int grown = Foliage.Grow(_loop.Grid, piece);
-            _view.RefreshAll();
-            Debug.Log("[leaftest] 长叶 " + grown + " 片：" + Foliage.LastGrown.Count);
-        }
-
         /// <summary>
         /// 调试用：底层铺满一整行，左列中间夹一块基岩，右列同样高度但没有基岩。
         /// 随便落一块方块触发消行后：左列整摞停在原处（基岩钉住，上面的被它托着），
@@ -2197,21 +2154,6 @@ namespace MinecraftTetris
             _view.SetCellDropping(x, y, z, blockId, Structure.DropHeight);
         }
 
-        /// <summary>
-        /// 原木长出了树叶：把那几格画出来。
-        /// 树叶是透明材质（走 BlockTransparentMat），SetCell 会照方块本身选材质，不用特殊处理。
-        /// </summary>
-        void OnFoliageGrew()
-        {
-            if (_view == null)
-                return;
-
-            for (int i = 0; i < Foliage.LastGrown.Count; i++)
-            {
-                Vector3Int c = Foliage.LastGrown[i];
-                _view.SetCell(c.x, c.y, c.z, _loop.Grid.Get(c.x, c.y, c.z));
-            }
-        }
 
         /// <summary>
         /// 玻璃被压碎：脆响一声，格子清掉，撒几片碎块。
