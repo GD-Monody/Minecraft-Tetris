@@ -122,7 +122,11 @@ namespace MinecraftTetris.EditorTools
                 return;
             }
 
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.monody.minecrafttetris");
+            // 包名必须和 MC 版（com.monody.minecrafttetris）区分开：
+            // 同名会被系统当成同一个应用的升级，装 Substrata 就会把 MC 版顶掉。
+            // 换成独立包名之后两个游戏能并存在同一台手机上，存档也各存各的
+            // （Android 按包名分数据目录）。
+            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.monody.substrata");
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel22;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
 
