@@ -1,4 +1,4 @@
-using UnityEditor;
+﻿using UnityEditor;
 using UnityEngine;
 
 namespace MinecraftTetris.EditorTools
@@ -15,6 +15,24 @@ namespace MinecraftTetris.EditorTools
     /// </summary>
     public class AudioImportSettings : AssetPostprocessor
     {
+        /// <summary>
+        /// 把 Music 目录下的音频强制重导一遍。
+        ///
+        /// 光改这个 AssetPostprocessor 是不够的：它只在资源**被导入时**才跑，
+        /// 已经在库里的音频不会因为脚本改了而重新导入，于是构建还是用旧设置。
+        /// 构建脚本在出包前调一次这个。
+        /// </summary>
+        public static void ReimportAll()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Resources/Music" });
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            Debug.Log("[MinecraftTetris] 音乐重导完成：" + guids.Length + " 个");
+        }
+
         /// <summary>网页版的音乐压缩质量（构建前会按这个值强制重导一遍）。</summary>
         public const float WebGLMusicQuality = 0.35f;
 
@@ -59,9 +77,25 @@ namespace MinecraftTetris.EditorTools
                 compressionFormat = AudioCompressionFormat.Vorbis,
                 // 27 MB 的 ogg 只当背景音乐用，0.7 在手机外放上听不出差别，但首屏要多下十几兆
                 quality = WebGLMusicQuality,
+                sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate,
+                sampleRateOverride = 22050,
                 preloadAudioData = false,
             };
             importer.SetOverrideSampleSettings(BuildTargetGroup.WebGL, webgl);
+
+            // 桌面 / 安卓给高保真：这两边不缺那二三十兆，而 22kHz / 0.35 会把
+            // 钢琴的高频泛音全削掉，听起来像隔着一层棉被（网页版为了首屏才这么压）。
+            var hifi = new AudioImporterSampleSettings
+            {
+                loadType = AudioClipLoadType.CompressedInMemory,
+                compressionFormat = AudioCompressionFormat.Vorbis,
+                quality = 0.7f,
+                sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate,
+                sampleRateOverride = 44100,
+                preloadAudioData = false,
+            };
+            importer.SetOverrideSampleSettings(BuildTargetGroup.Standalone, hifi);
+            importer.SetOverrideSampleSettings(BuildTargetGroup.Android, hifi);
         }
     }
 }

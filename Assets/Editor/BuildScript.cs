@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -13,6 +13,7 @@ namespace MinecraftTetris.EditorTools
         {
             SetupPlayer();
             SetupTextures();
+            AudioImportSettings.ReimportAll();
             // 桌面的 exe 图标：任务栏、桌面快捷方式、安装后的开始菜单都取它。
             // 之前只给安卓设过图标，Windows 版一直是 Unity 的默认图标。
             SetupIcons(BuildTargetGroup.Standalone, "Windows");
@@ -57,6 +58,7 @@ namespace MinecraftTetris.EditorTools
         {
             SetupPlayer();
             SetupTextures();
+            AudioImportSettings.ReimportAll();
 
             string outDir = "BuildSubstrataWeb";
             if (!Directory.Exists(outDir))
@@ -107,6 +109,7 @@ namespace MinecraftTetris.EditorTools
         {
             SetupPlayer();
             SetupTextures();
+            AudioImportSettings.ReimportAll();
             SetupIcons(BuildTargetGroup.Android, "Android");
             ApplyAndroidToolPaths();
 
