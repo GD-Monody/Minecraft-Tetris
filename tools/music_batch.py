@@ -34,7 +34,8 @@ def run(cmd, desc):
     return True
 
 
-def build(name):
+def build(name, out_name=None):
+    out_name = out_name or name
     src = os.path.join(SCORES, name + ".jianpu")
     txt = os.path.join(SCORES, name + ".txt")
     stems = os.path.join(OUTPUT, "stems_" + name)
@@ -55,7 +56,7 @@ def build(name):
     if not os.path.exists(mix):
         return False
 
-    ogg = os.path.join(MUSIC_DST, name + ".ogg")
+    ogg = os.path.join(MUSIC_DST, out_name + ".ogg")
     ok = run([FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
               "-i", mix, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
               "-c:a", "libvorbis", "-q:a", "6", ogg], "loudnorm + ogg")
@@ -80,7 +81,7 @@ def main():
             i += 1
 
     for name in pairs:
-        build(name)
+        build(name, rename_map.get(name))
 
 
 if __name__ == "__main__":

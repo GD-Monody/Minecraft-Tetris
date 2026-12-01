@@ -141,6 +141,20 @@ def main():
     if mix is None:
         sys.exit("所有声部都是静音，检查音源路径")
 
+    # 首尾各做一个短淡入淡出：开头不能「啪」地一下就有声，结尾（尤其长音收尾）
+    # 直接切断会留一个生硬的断口。曲线用升余弦，比线性听感自然。
+    fade_in = int(1.2 * SR)
+    fade_out = int(2.4 * SR)
+    n = len(mix)
+    fi = min(fade_in, n // 4)
+    fo = min(fade_out, n // 4)
+    if fi > 0:
+        k = np.linspace(0.0, 1.0, fi, dtype="float32")
+        mix[:fi] *= (0.5 - 0.5 * np.cos(np.pi * k))[:, None]
+    if fo > 0:
+        k = np.linspace(1.0, 0.0, fo, dtype="float32")
+        mix[-fo:] *= (0.5 - 0.5 * np.cos(np.pi * k))[:, None]
+
     # 统一响度：按**峰值**归一，不按 RMS。
     # 钢琴这类瞬态大的音源，按 RMS 拉到 -14.5 会让峰值冲到 2.8 倍，只能再压回去，
     # 结果 RMS 反而只有 -25dB（第一版就是这样，听起来忽大忽小）。

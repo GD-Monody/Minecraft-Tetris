@@ -54,47 +54,48 @@ def build(sample_dir, out_sfz, display_name):
 
     entries.sort(key=lambda e: (e[1], e[0]))
 
-    layers = sorted(set(e[1] for e in entries))
-    layer_index = {v: i for i, v in enumerate(layers)}
-    n = max(len(layers), 1)
-    # 每层的力度区间：128 均分
-    step = 127 // n
+    # 每个音高只留**力度层最高**的那一版，不做 lovel/hivel 分层。
+    # 分层本来也没什么用：混音时每个声部都会整体归一化，层间差别早被抹平了，
+    # 力度靠 MIDI 的 velocity 走。
+    by_pitch = {}
+    for midi, layer, path in entries:
+        if midi not in by_pitch or layer > by_pitch[midi][0]:
+            by_pitch[midi] = (layer, path)
 
-    # 不要写 <control> default_path：sfizz 会把 default_path 和 sample 直接拼起来
-    # （少一个斜杠就变成 ".susvib_C1.wav" 这种，整库 region 全被判为失效）。
-    # SFZ 默认就以 sfz 文件所在目录为基准，够用。
+    pitches = sorted(by_pitch)
     lines = [
         "// 由 tools/make_sfz.py 生成，采样来自 VSCO 2 CE（CC0）",
+        "// 注意：键域必须写 lokey/hikey，**不能**写 key=a-b —— sfizz 1.2.3 认不出后者，",
+        "// 会把整个 region 静音（不报错，只渲染出静音，很难查）。力度交给 MIDI velocity。",
         "",
     ]
 
-    for layer in layers:
-        subset = [e for e in entries if e[1] == layer]
-        lo_vel = 1 + layer_index[layer] * step
-        hi_vel = 127 if layer == layers[-1] else lo_vel + step - 1
-        lines.append(f"<group> lovel={lo_vel} hivel={hi_vel}")
+    for i, midi in enumerate(pitches):
+        _layer, path = by_pitch[midi]
+        prev_midi = pitches[i - 1] if i > 0 else midi - 2
+        next_midi = pitches[i + 1] if i + 1 < len(pitches) else midi + 2
+        lo = midi - (midi - prev_midi) // 2
+        hi = midi + (next_midi - midi) // 2
+        # 两端直接放开到 0 / 127：VSCO 的音域有限（小提琴合奏只到 D5），
+        # 旋律跑到 D5 以上本来会整段没声。放开之后靠移调硬顶，高音会薄，
+        # 但总比静音好；要更好听得把旋律写进音域内，那是编曲的事。
+        if i == 0:
+            lo = 0
+        if i == len(pitches) - 1:
+            hi = 127
+        # 采样写绝对路径。相对路径看着干净，但 sfizz 是按进程工作目录解析的、
+        # 不是按 sfz 所在目录 —— 从别处调用就整库读不到，还不报错，只渲染出静音。
+        abs_path = os.path.abspath(path).replace("\\", "/")
+        lines.append(f"<region> sample={abs_path} lokey={lo} hikey={hi} pitch_keycenter={midi}")
 
-        for i, (midi, _layer, path) in enumerate(subset):
-            # 负责范围：往两边各摊一半，两端外扩一点
-            prev_midi = subset[i - 1][0] if i > 0 else midi - 2
-            next_midi = subset[i + 1][0] if i + 1 < len(subset) else midi + 2
-            lo = midi - (midi - prev_midi) // 2
-            hi = midi + (next_midi - midi) // 2
-            lo = max(0, min(127, lo))
-            hi = max(0, min(127, hi))
-            # 相对路径以 **sfz 文件所在目录** 为基准（SFZ 的默认解析基准），
-            # 不是采样目录 —— 采样在子目录里时必须带上那一段。
-            rel = os.path.relpath(path, os.path.dirname(os.path.abspath(out_sfz))).replace("\\", "/")
-            lines.append(f"<region> sample={rel} key={lo}-{hi} pitch_keycenter={midi}")
-
-        lines.append("")
+    lines.append("")
 
     os.makedirs(os.path.dirname(os.path.abspath(out_sfz)), exist_ok=True)
     with open(out_sfz, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
-    print(f"{os.path.basename(out_sfz)}: {len(entries)} 个 region，"
-          f"{len(layers)} 个力度层，音域 {min(e[0] for e in entries)}~{max(e[0] for e in entries)}（MIDI）")
+    print(f"{os.path.basename(out_sfz)}: {len(pitches)} 个 region，"
+          f"音域 {pitches[0]}~{pitches[-1]}（MIDI），采样 {len(entries)} 个")
 
 
 def main():

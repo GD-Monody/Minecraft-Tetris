@@ -9,8 +9,10 @@
     cello    低音（根音 + 五音）
     bell     稀疏点缀（第 9 小节起）
 
-用法：py -3 tools/music_sketch.py
-产物：D:/music/scores/leaf_01.jianpu ... leaf_08.jianpu
+产物：D:/music/scores/core/leaf_01.jianpu ... leaf_08.jianpu（16 小节核心谱）
+
+核心谱只是素材：加引子、拉长到 1:40~2:20 由 tools/music_arrange.py 负责。
+两步分开，改旋律的时候只跑这一步，不会把排好的长度覆盖掉。
 """
 
 import os
@@ -135,7 +137,7 @@ PLANS = [
 
 
 def main():
-    out_dir = "D:/music/scores"
+    out_dir = "D:/music/scores/core"
     os.makedirs(out_dir, exist_ok=True)
     for i, (key, bpm, prog, motif, comment) in enumerate(PLANS, start=1):
         text = build(key, bpm, prog, motif, comment)
