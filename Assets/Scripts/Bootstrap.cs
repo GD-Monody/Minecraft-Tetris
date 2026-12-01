@@ -867,7 +867,10 @@ namespace MinecraftTetris
             // 结算界面（GameOver）也算「在游戏里」：此前把它排除了，于是死亡瞬间
             // 操作层整层消失、相机 rect 放回全屏，场地突然变大 —— 和暂停那次是同一个坑。
             // 现在结束态和暂停一样：布局原样保留，只把按键变成不可点。
-            bool inGame = _loop != null && _title != null && !_title.Visible;
+            // 开屏那两秒不算「在游戏里」：`_title.Visible` 这时候正好是 false
+            // （开屏要求先把标题页藏起来），不排掉的话底部按键条和暂停键会浮在开屏动画上面。
+            // 桌面看不见这套按键，所以一直没暴露。
+            bool inGame = _loop != null && _title != null && !_title.Visible && !_splashActive;
             bool over = _loop != null && _loop.GameOver;
 
             _mobile.Visible = inGame && (_title == null || !_title.ShowSettings);
