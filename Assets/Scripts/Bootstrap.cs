@@ -2854,7 +2854,8 @@ namespace MinecraftTetris
                 Grid.ClearedCell c = cells[i];
                 if (c.BlockId <= 0)
                     continue;
-                _particles.EmitCell(c.X, c.Y, c.Z, c.BlockId, 4);
+                // 每格 10 颗：碎屑改成面片之后单颗很薄，4 颗看着太稀
+                _particles.EmitCell(c.X, c.Y, c.Z, c.BlockId, 10);
             }
         }
 
