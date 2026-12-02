@@ -67,6 +67,16 @@ namespace MinecraftTetris
         float _moteT;
 
         public bool Visible = true;
+
+        /// <summary>
+        /// 标题页的入场动画播完了没有：砸字 + 副标题 + 一列按钮全部弹到位。
+        /// 新手询问要等这个为真 —— 否则遮罩会盖在动画上，看着像动画没播完就被打断。
+        /// 按钮最多 8 颗（含「继续游戏」），按最慢的那颗算。
+        /// </summary>
+        public bool IntroSettled
+        {
+            get { return Visible && _t >= BtnStart + 8 * 0.09f + 0.5f; }
+        }
         public bool ShowSettings;
 
         /// <summary>规则页里点了「新手教程」（由 Bootstrap 接到 Tutorial.Restart）。</summary>
