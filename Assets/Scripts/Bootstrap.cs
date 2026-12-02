@@ -51,6 +51,9 @@ namespace MinecraftTetris
 
         /// <summary>开屏动画正在播。这期间 HUD/相机/音乐都按「在标题页」处理。</summary>
         bool _splashActive;
+
+        /// <summary>开屏动画还在放（新手询问要等它结束，见 Tutorial.TickAskPending）。</summary>
+        public bool SplashActive { get { return _splashActive; } }
         bool _structureDemo;
         // -resizetest：自动把窗口来回改大小，验证缩放冻结链路（日志里看 [resize] 冻住/恢复）
         bool _resizeTest;
@@ -147,22 +150,34 @@ namespace MinecraftTetris
                 _mobile = gameObject.AddComponent<MobileControls>();
                 _mobile.OnPause = TogglePause;
                 _mobile.Visible = false;
-                // 手机上没人帮你关垂直同步：不锁帧的话一直贴着屏幕刷新跑，发热掉电都难看。
-                //
-                // 但帧率**必须跟着屏幕刷新率走**，硬写 60 在高刷屏上是灾难：
-                // 90Hz 屏上 vsync 只认 11.1ms 的整数倍，60fps 根本凑不出来 —— 一帧要等
-                // 两个刷新间隔（22.2ms），正好掉到 45fps，看起来就像「稳定地卡」。
-                // 真机实测 45fps / 22.2ms / 每秒 40 多帧超时，和这个吻合。
+                // 画质档从 Ultra 降到 Medium：Ultra 是照桌面显卡拉的，手机上先求稳。
+                // **这一步必须在关 vsync 之前** —— SetQualityLevel 会把 vSyncCount
+                // 重置成该档位的值，Medium 那档在工程里是开着的，顺序反了等于白关：
+                // 结果 90Hz 屏上被 vsync 卡成 45fps，看起来就是「稳定地卡」。
+                QualitySettings.SetQualityLevel(Mathf.Min(2, QualitySettings.names.Length - 1), true);
+
+                // 关掉 vsync，改成自己锁帧。VSync 开着时 targetFrameRate 是被忽略的，
+                // 只能听屏幕的；关掉之后帧率才由我们说了算。
                 QualitySettings.vSyncCount = 0;
-                int hz = Mathf.RoundToInt(Screen.currentResolution.refreshRate);
+
+                // 刷新率用 refreshRateRatio（2022.2 起给的浮点值）：
+                // 整数版 refreshRate 在部分安卓机上固定报 60，和 120Hz 屏对不上。
+                float hzF = (float)Screen.currentResolution.refreshRateRatio.value;
+                if (hzF < 1f)
+                    hzF = Screen.currentResolution.refreshRate;
+                int hz = Mathf.RoundToInt(hzF);
                 if (hz < 60) hz = 60;
                 if (hz > 120) hz = 120;
+
                 Application.targetFrameRate = hz;
-                Debug.Log("[mobile] 屏幕刷新率 " + hz + "Hz，目标帧率跟它走");
+                Debug.Log("[mobile] 屏幕 " + hzF.ToString("0") + "Hz → 目标 " + hz
+                          + "fps，vsync=" + QualitySettings.vSyncCount
+                          + "，画质档=" + QualitySettings.names[QualitySettings.GetQualityLevel()]);
                 Screen.sleepTimeout = SleepTimeout.NeverSleep;
-                // 画质档从 Ultra 降到 Medium：Ultra 是照桌面显卡拉的，手机上先求稳，
-                // 真要往回加再说（这游戏没有实时阴影，档位差的是光照数量和贴图过滤）
-                QualitySettings.SetQualityLevel(Mathf.Min(2, QualitySettings.names.Length - 1), true);
+
+                // 跑不满就往下降一档（120 → 90 → 60 → 45），见 FramePacer
+                FramePacer pacer = gameObject.AddComponent<FramePacer>();
+                pacer.Setup(hz);
             }
             _sfx = gameObject.AddComponent<SfxPlayer>();
             _music = gameObject.AddComponent<MusicPlayer>();

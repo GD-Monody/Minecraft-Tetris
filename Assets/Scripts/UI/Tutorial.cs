@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -19,6 +19,12 @@ namespace MinecraftTetris
     /// </summary>
     public class Tutorial : MonoBehaviour
     {
+        /// <summary>开场动画结束之后再等这么久，让画面静一下再弹问句。</summary>
+        const float AskSettleDelay = 0.35f;
+
+        /// <summary>问句面板的入场用时（从下往上推 + 淡入）。</summary>
+        const float AskEnterTime = 0.42f;
+
         const string PrefAsked = "tutorial.asked";
         const string PrefDone = "tutorial.done";
         const string PrefStep = "tutorial.step";
@@ -83,6 +89,18 @@ namespace MinecraftTetris
         readonly List<Step> _steps = new List<Step>();
         bool _asking;
         bool _running;
+
+        /// <summary>
+        /// 「是要先问小白 / 达人」，但还在等开场动画（开屏 + 标题页砸字 + 按钮弹完）。
+        /// 以前 Start 里直接 _asking = true，手机上开屏还没播完，遮罩和问句就压在动画上了。
+        /// </summary>
+        bool _askPending;
+
+        /// <summary>等待条件满足之后又过了多久（再留一点点呼吸时间）。</summary>
+        float _askReadyT;
+
+        /// <summary>问句面板的入场动画计时（秒）：从下往上推、同时淡入。</summary>
+        float _askAnim;
         int _step = -1;
         float _stepT;
 
@@ -259,7 +277,9 @@ namespace MinecraftTetris
 
             if (PlayerPrefs.GetInt(PrefAsked, 0) == 0)
             {
-                _asking = true;
+                // 不当场弹：先挂起，等开屏动画和标题页入场动画都放完再问（见 Update）
+                _askPending = true;
+                _askReadyT = 0f;
                 return;
             }
             if (PlayerPrefs.GetInt(PrefDone, 0) != 0)
@@ -278,6 +298,44 @@ namespace MinecraftTetris
             _instance = this;
         }
 
+        /// <summary>问句要等开场动画播完，否则遮罩会压在开屏 / 标题砸字上。</summary>
+        void TickAskPending()
+        {
+            // 开屏还在放，或者标题页的按钮还没弹齐 —— 继续等
+            bool storyDone = _game == null || !_game.SplashActive;
+            bool titleSettled = _title != null && _title.Visible && _title.IntroSettled;
+
+            if (!storyDone)
+            {
+                _askReadyT = 0f;
+                return;
+            }
+
+            // 开场还没播完玩家就点了「开始游戏」：这条询问就别再弹了，
+            // 不然玩到一半退回来，突然被问一句「你是小白还是达人」很怪。
+            if (_title != null && !_title.Visible)
+            {
+                _askPending = false;
+                PlayerPrefs.SetInt(PrefAsked, 1);
+                PlayerPrefs.Save();
+                return;
+            }
+
+            if (!titleSettled)
+            {
+                _askReadyT = 0f;
+                return;
+            }
+
+            _askReadyT += Time.unscaledDeltaTime;
+            if (_askReadyT < AskSettleDelay)
+                return;
+
+            _askPending = false;
+            _asking = true;
+            _askAnim = 0f;
+        }
+
         void Update()
         {
             // 教程期间暂停不弹「已暂停」那块面板：讲解时它盖住半个场地，
@@ -289,11 +347,18 @@ namespace MinecraftTetris
             // 最后由本脚本 OnGUI 末尾的 DrawTop 统一画一遍（见 CursorTrail.DeferNextDraw）
             CursorTrail.DeferNextDraw(Running);
 
+            // 挂起中的询问：等开场静下来再弹
+            if (_askPending)
+                TickAskPending();
+
             if (!Running)
             {
                 TutorialBlocker.ClearRects();   // 教程结束 / 没在跑：别留着挡板吃点击
                 return;
             }
+
+            if (_asking)
+                _askAnim += Time.unscaledDeltaTime;
             if (!_running || _step < 0 || _step >= _steps.Count)
                 return;
 
@@ -723,6 +788,7 @@ namespace MinecraftTetris
             PlayerPrefs.Save();
 
             _asking = false;
+            _askPending = false;
             _running = true;
             if (_title != null)
             {
@@ -988,6 +1054,17 @@ namespace MinecraftTetris
         {
             bool portrait = MobileMode.Enabled && Screen.width <= Screen.height;
 
+            // 入场：从下往上推 + 淡入。
+            // 用 (1-p)^3 的缓出，起步快、收尾慢，面板像「浮上来」而不是「匀速平移」；
+            // 整体透明度同时抬高，压暗的遮罩也跟着一起出来，不会先闪一块黑。
+            float p = Mathf.Clamp01(_askAnim / AskEnterTime);
+            float ease = 1f - (1f - p) * (1f - p) * (1f - p);
+            float rise = (1f - ease) * UiSkin.P(56f);
+            float fade = Mathf.Clamp01(p * 1.5f);
+
+            Color prevColor = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, fade);
+
             Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0f, 0f, 0f, 0.55f));
 
             float pad = UiSkin.P(portrait ? 22f : 28f);
@@ -1037,7 +1114,7 @@ namespace MinecraftTetris
             float minY = portrait ? Screen.height * 0.27f : UiSkin.P(12f);
             float panelY = Mathf.Max((Screen.height - ph) * 0.5f, minY);
             panelY = Mathf.Min(panelY, Mathf.Max(UiSkin.P(12f), Screen.height - ph - UiSkin.P(12f)));
-            var panel = new Rect((Screen.width - pw) * 0.5f, panelY, pw, ph);
+            var panel = new Rect((Screen.width - pw) * 0.5f, panelY + rise, pw, ph);
 
             // 恢复「一块底板 + 两张卡」：单独两块白卡浮在压暗的画面上更散、更乱
             // （用户反馈「改丑了」）。问句回到板内居中，不再用暗色胶囊。
@@ -1094,6 +1171,8 @@ namespace MinecraftTetris
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none))
                     Choose(i == 0);
             }
+
+            GUI.color = prevColor;
 
             // 面板以外全挡掉：不然点卡片会顺带点到下面对应位置的主菜单按钮
             //（IMGUI 先画的控件先吃点击，标题页在教程之前）
