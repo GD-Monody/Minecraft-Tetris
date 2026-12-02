@@ -52,8 +52,6 @@ namespace MinecraftTetris
         /// <summary>开屏动画正在播。这期间 HUD/相机/音乐都按「在标题页」处理。</summary>
         bool _splashActive;
 
-        /// <summary>开屏动画还在放（新手询问要等它结束，见 Tutorial.TickAskPending）。</summary>
-        public bool SplashActive { get { return _splashActive; } }
         bool _structureDemo;
         // -resizetest：自动把窗口来回改大小，验证缩放冻结链路（日志里看 [resize] 冻住/恢复）
         bool _resizeTest;

@@ -99,6 +99,9 @@ namespace MinecraftTetris
         /// <summary>等待条件满足之后又过了多久（再留一点点呼吸时间）。</summary>
         float _askReadyT;
 
+        /// <summary>挂起之后总共等了多久（用来判断「玩家是不是已经开局了」）。</summary>
+        float _askPendingAge;
+
         /// <summary>问句面板的入场动画计时（秒）：从下往上推、同时淡入。</summary>
         float _askAnim;
         int _step = -1;
@@ -301,28 +304,23 @@ namespace MinecraftTetris
         /// <summary>问句要等开场动画播完，否则遮罩会压在开屏 / 标题砸字上。</summary>
         void TickAskPending()
         {
-            // 开屏还在放，或者标题页的按钮还没弹齐 —— 继续等
-            bool storyDone = _game == null || !_game.SplashActive;
-            bool titleSettled = _title != null && _title.Visible && _title.IntroSettled;
+            _askPendingAge += Time.unscaledDeltaTime;
 
-            if (!storyDone)
-            {
-                _askReadyT = 0f;
-                return;
-            }
+            // 标题页露面、并且入场动画播完才算「开场结束」。
+            // 开屏动画期间标题页是藏着的（Show(false)），所以这里天然也会等它播完 ——
+            // 不用再去问 Bootstrap 要开屏状态，两个分支的代码也就一致了。
+            bool settled = _title != null && _title.Visible && _title.IntroSettled;
 
-            // 开场还没播完玩家就点了「开始游戏」：这条询问就别再弹了，
-            // 不然玩到一半退回来，突然被问一句「你是小白还是达人」很怪。
-            if (_title != null && !_title.Visible)
+            if (!settled)
             {
-                _askPending = false;
-                PlayerPrefs.SetInt(PrefAsked, 1);
-                PlayerPrefs.Save();
-                return;
-            }
-
-            if (!titleSettled)
-            {
+                // 标题页迟迟不露面：多半是玩家已经点了「开始游戏」（标题页会被藏起来）。
+                // 那就把这条询问作废，不然玩到一半退回主界面会被突然问一句。
+                if (_title != null && !_title.Visible && _askPendingAge > 8f)
+                {
+                    _askPending = false;
+                    PlayerPrefs.SetInt(PrefAsked, 1);
+                    PlayerPrefs.Save();
+                }
                 _askReadyT = 0f;
                 return;
             }
