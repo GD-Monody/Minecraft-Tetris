@@ -187,6 +187,11 @@ namespace MinecraftTetris
             if (_closed || Event.current == null || Event.current.type != EventType.Repaint)
                 return;
 
+            // 压在一切界面之上：教程 / 标题页 / HUD 谁在这时候画了全屏遮罩，
+            // 都不能把开屏盖掉。之前教程的遮罩（GUI.depth = -1000）会盖在开屏上，
+            // 表现就是「开屏有声音、画面全黑」。
+            GUI.depth = -2000;
+
             EnsureBuilt();
 
             float w = Screen.width;
