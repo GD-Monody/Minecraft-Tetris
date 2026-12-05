@@ -293,6 +293,11 @@ namespace MinecraftTetris
                 // 立刻接一段我们自己的品牌动画。开屏期间标题页先藏着，
                 // 结束后再 Show(true) —— 那时 _t 会归零，标题的砸落动画从头播。
                 _title.Show(false);
+                // 只 Show(false) 还不够：这时候只要有别的代码把标题页 Show(true)
+                // （比如上次没走完的教程在恢复那一步），标题页就会画在开屏上面，
+                // 表现就是「开屏有声音、画面却被别的界面盖住」。直接关掉组件，
+                // 开屏期间谁都不画，结束后再打开。
+                _title.enabled = false;
                 // 开屏期间要让 Update 走「在标题页」那条分支：HUD 藏起来、
                 // 3D 场地不渲染（否则分数面板和场地会从开屏底下透出来）。
                 _splashActive = true;
@@ -302,13 +307,23 @@ namespace MinecraftTetris
                 {
                     _splashActive = false;
                     if (_title != null)
+                    {
+                        _title.enabled = true;
                         _title.Show(true);
+                    }
+                    if (_tutorial != null)
+                        _tutorial.enabled = true;
                 };
+                // 教程等它建好之后再关（见下面 _tutorial.Bind 之后）
             }
             // 新手教程：第一次进来先问「小白还是达人」，然后带一遍流程。
             // 必须等 _title 建好才挂 —— 它要读标题页的按钮矩形和当前页。
             _tutorial = gameObject.AddComponent<Tutorial>();
             _tutorial.Bind(this, _title, _hud, _mobile, _layerMap);
+            // 开屏期间教程也别跑：它的遮罩（GUI.depth 比标题页更靠上）会盖住开屏，
+            // 而且它一恢复进度就会把界面切到那一步。OnDone 里再打开。
+            if (_splashActive)
+                _tutorial.enabled = false;
 
             _title.HasContinue = GameSave.HasSave;
             _title.OnTutorialRequested = delegate { _tutorial.Restart(); };
