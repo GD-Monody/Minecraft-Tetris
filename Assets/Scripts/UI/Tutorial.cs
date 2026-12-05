@@ -102,6 +102,17 @@ namespace MinecraftTetris
         /// <summary>挂起之后总共等了多久（用来判断「玩家是不是已经开局了」）。</summary>
         float _askPendingAge;
 
+        /// <summary>
+        /// 上次没走完的教程进度，等开场结束再恢复（-1 = 没有要恢复的）。
+        ///
+        /// 以前在 Start 里直接 EnterStep：EnterStep 里的 Enter 会当场把界面切走，
+        /// 玩家看到的就是「每次启动都回到开始界面、像是设置被重置」。
+        /// </summary>
+        int _resumeStep = -1;
+
+        /// <summary>挂起的恢复等了多久（判「玩家是不是已经自己开局了」）。</summary>
+        float _resumeAge;
+
         /// <summary>问句面板的入场动画计时（秒）：从下往上推、同时淡入。</summary>
         float _askAnim;
         int _step = -1;
@@ -291,14 +302,47 @@ namespace MinecraftTetris
             int saved = PlayerPrefs.GetInt(PrefStep, -1);
             if (saved >= 0 && saved < _steps.Count)
             {
-                _running = true;
-                EnterStep(saved);
+                // 不在这里立刻恢复：EnterStep 会把界面切回那一步，玩家会觉得
+                // 「每次启动界面都被重置」。先记下来，等标题页露面、入场动画
+                // 播完再接着讲（见 TickResumePending）。
+                _resumeStep = saved;
+                _resumeAge = 0f;
             }
         }
 
         void Awake()
         {
             _instance = this;
+        }
+
+        /// <summary>
+        /// 恢复上次没走完的教程，等标题页入场播完再继续。
+        /// 直接在 Start 里恢复的话，EnterStep 会当场把界面切走，
+        /// 看起来像「每次启动界面都被重置」。
+        /// </summary>
+        void TickResumePending()
+        {
+            _resumeAge += Time.unscaledDeltaTime;
+
+            bool settled = _title != null && _title.Visible && _title.IntroSettled;
+            if (!settled)
+            {
+                // 开场还没放完玩家就自己开了局：这条恢复作废，别再把他拽回教程。
+                // 记成「已完成」，不然下次启动又会恢复一遍。
+                if (_title != null && !_title.Visible && _resumeAge > 8f)
+                {
+                    _resumeStep = -1;
+                    PlayerPrefs.SetInt(PrefDone, 1);
+                    PlayerPrefs.DeleteKey(PrefStep);
+                    PlayerPrefs.Save();
+                }
+                return;
+            }
+
+            int step = _resumeStep;
+            _resumeStep = -1;
+            _running = true;
+            EnterStep(step);
         }
 
         /// <summary>问句要等开场动画播完，否则遮罩会压在开屏 / 标题砸字上。</summary>
@@ -348,6 +392,10 @@ namespace MinecraftTetris
             // 挂起中的询问：等开场静下来再弹
             if (_askPending)
                 TickAskPending();
+
+            // 上次没走完的教程：同样等开场静下来再恢复
+            if (_resumeStep >= 0)
+                TickResumePending();
 
             if (!Running)
             {
