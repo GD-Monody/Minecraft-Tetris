@@ -293,11 +293,15 @@
       }
 
       var buildUrl = "Build";
-      var loaderUrl = buildUrl + "/BuildWebGL.loader.js";
+      // 文件名用 Unity 的模板变量填，不要写死。
+      // 写死过 BuildWebGL.*，后来把去 IP 版的输出目录改成 BuildSubstrataWeb，
+      // 模板还指着旧名字，浏览器只拿到 404，页面就是一片黑。
+      // 变量会连压缩后缀一起给出（.data.unityweb 这类），也不会漏。
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
       var config = {
-        dataUrl: buildUrl + "/BuildWebGL.data",
-        frameworkUrl: buildUrl + "/BuildWebGL.framework.js",
-        codeUrl: buildUrl + "/BuildWebGL.wasm",
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "monody",
         productName: "Substrata",
