@@ -292,11 +292,13 @@
       }
 
       var buildUrl = "Build";
-      var loaderUrl = buildUrl + "/BuildWebGL.loader.js";
+      // 文件名交给 Unity 的模板变量填，别写死：换个输出目录或换压缩格式，
+      // 写死的名字就会 404，页面是一整片黑。
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
       var config = {
-        dataUrl: buildUrl + "/BuildWebGL.data",
-        frameworkUrl: buildUrl + "/BuildWebGL.framework.js",
-        codeUrl: buildUrl + "/BuildWebGL.wasm",
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "MinecraftTetris",
         productName: "MinecraftTetris",
