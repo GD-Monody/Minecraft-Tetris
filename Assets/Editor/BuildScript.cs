@@ -43,7 +43,7 @@ namespace MinecraftTetris.EditorTools
                       + " 大小: " + summary.totalSize + " 字节"
                       + " 错误: " + summary.totalErrors);
 
-            EditorApplication.Exit(summary.result == BuildResult.Succeeded ? 0 : 1);
+            ExitIfBatch(summary.result == BuildResult.Succeeded ? 0 : 1);
         }
 
         /// <summary>
@@ -93,7 +93,7 @@ namespace MinecraftTetris.EditorTools
                       + " 大小: " + summary.totalSize + " 字节"
                       + " 错误: " + summary.totalErrors);
 
-            EditorApplication.Exit(summary.result == BuildResult.Succeeded ? 0 : 1);
+            ExitIfBatch(summary.result == BuildResult.Succeeded ? 0 : 1);
         }
 
         /// <summary>
@@ -118,7 +118,7 @@ namespace MinecraftTetris.EditorTools
             if (!EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android))
             {
                 Debug.LogError("[MinecraftTetris] 切不到 Android 平台：缺 Android Build Support 模块？");
-                EditorApplication.Exit(1);
+                ExitIfBatch(1);
                 return;
             }
 
@@ -168,7 +168,7 @@ namespace MinecraftTetris.EditorTools
                       + " 大小: " + summary.totalSize + " 字节"
                       + " 错误: " + summary.totalErrors);
 
-            EditorApplication.Exit(summary.result == BuildResult.Succeeded ? 0 : 1);
+            ExitIfBatch(summary.result == BuildResult.Succeeded ? 0 : 1);
         }
 
         /// <summary>
@@ -178,21 +178,52 @@ namespace MinecraftTetris.EditorTools
         /// 只认 EditorPrefs 里存的值，第一次跑直接报 "JDK not found"。
         /// 路径不写死在这里：每台机器的 SDK 放在哪儿都不一样，仓库里只留参数名。
         /// </summary>
+        /// <summary>
+        /// 只有批处理（-batchmode）才退出编辑器。
+        /// 在编辑器里点菜单构建时退出整个 Unity 太吓人 —— 而且构建结果还没看清就没了。
+        /// </summary>
+        static void ExitIfBatch(int code)
+        {
+            if (Application.isBatchMode)
+                EditorApplication.Exit(code);
+        }
+
+        /// <summary>
+        /// 本机现成的那套安卓工具链。命令行没传 -android*Path 时退到这里。
+        ///
+        /// 以前只认命令行参数：手动点菜单构建时没有参数，就去用 EditorPrefs 里存的旧路径。
+        /// D:\DeepSeek-Harness\tools\android 被删掉之后，那里永远指着一个不存在的目录，
+        /// 表现就是 JDK not found。现在命令行 > 环境变量 MT_ANDROID_TOOLS > 这个默认值，逐级兜底。
+        /// </summary>
+        const string AndroidToolsFallback = "D:/DeepSeek-Harness/Alongsia/tools/android";
+
         static void ApplyAndroidToolPaths()
         {
             string[] argv = System.Environment.GetCommandLineArgs();
-            ApplyToolPath(argv, "-androidSdkPath", "sdkRootPath");
-            ApplyToolPath(argv, "-androidJdkPath", "jdkRootPath");
-            ApplyToolPath(argv, "-androidNdkPath", "ndkRootPath");
+
+            string tools = System.Environment.GetEnvironmentVariable("MT_ANDROID_TOOLS");
+            if (string.IsNullOrEmpty(tools))
+                tools = AndroidToolsFallback;
+
+            ApplyToolPath(argv, "-androidSdkPath", "sdkRootPath", tools + "/sdk");
+            ApplyToolPath(argv, "-androidJdkPath", "jdkRootPath", tools + "/jdk11");
+            ApplyToolPath(argv, "-androidNdkPath", "ndkRootPath", tools + "/sdk/ndk/23.1.7779620");
         }
 
-        static void ApplyToolPath(string[] argv, string arg, string prop)
+        static void ApplyToolPath(string[] argv, string arg, string prop, string fallback)
         {
             int at = System.Array.IndexOf(argv, arg);
-            if (at < 0 || at + 1 >= argv.Length)
+            string raw = (at >= 0 && at + 1 < argv.Length) ? argv[at + 1] : fallback;
+            if (string.IsNullOrEmpty(raw))
                 return;
+            if (!System.IO.Directory.Exists(raw.Replace('\\', '/')))
+            {
+                // 兜底目录不在就别写：宁可让 Unity 用界面里配的，也别指到一个空目录
+                if (at < 0)
+                    return;
+            }
 
-            string path = argv[at + 1].Replace('\\', '/');
+            string path = raw.Replace('\\', '/');
 
             // 老键名也写一份：Unity 2022.3 里真正决定子进程 JAVA_HOME / adb 路径的
             // 是这几条 EditorPrefs，光设置 AndroidExternalToolsSettings 的属性不够 ——
