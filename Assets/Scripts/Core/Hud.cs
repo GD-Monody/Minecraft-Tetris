@@ -27,6 +27,20 @@ namespace MinecraftTetris
         float _scoreFlash;
         float _styleScale;
 
+        // 分数 / 消除 / 最高 每帧都在画，但值只在落定、消行时才变。
+        // 每帧 ToString 加拼接会稳定产生小垃圾 —— 手机上就是隔一会儿一次 GC 尖峰，
+        // 表现为「玩着玩着顿一下」。这里按值缓存成字符串，没变就复用。
+        int _scoreCache = int.MinValue;
+        string _scoreText = "0";
+        int _linesCache = int.MinValue;
+        int _linesModeCache = -1;
+        string _linesOnlyText = "0";
+        string _linesMobileText = "消除 0 行";
+        string _linesDeskText = "0 行";
+        int _bestCache = int.MinValue;
+        string _bestOnlyText = "0";
+        string _bestMobileText = "最高 0";
+
         /// <summary>最高分刷新过、但还没落盘。</summary>
         bool _bestDirty;
         float _bestSaveTimer;
@@ -417,13 +431,65 @@ namespace MinecraftTetris
 
             float labelW = UiSkin.P(wide ? 26f : 30f);
             GUI.Label(new Rect(x, y1 + line1 * 0.10f, labelW, line1 * 0.9f), "分数", _mobileLabel);
+            // 字符串按值缓存（见 ScoreText / LinesText / BestText）：值不变就不重新拼
+            string mobileUnit;
+            LinesText(out mobileUnit);
             GUI.Label(new Rect(x + labelW, y1 - line1 * 0.04f, textW - labelW, line1),
-                Loop.Score.ToString(), _mobileValue);
+                ScoreText(), _mobileValue);
 
             float half = textW * 0.5f;
-            string unit = GameSettings.ElimMode == GameSettings.ElimLayer ? " 层" : " 行";
-            GUI.Label(new Rect(x, y2, half, line2), "消除 " + Loop.LinesCleared + unit, _mobileSub);
-            GUI.Label(new Rect(x + half, y2, half, line2), "最高 " + _best, _mobileSub);
+            GUI.Label(new Rect(x, y2, half, line2), _linesMobileText, _mobileSub);
+            GUI.Label(new Rect(x + half, y2, half, line2), BestMobileText(), _mobileSub);
+        }
+
+        // ── 缓存过的文本（见字段注释） ─────────────────────────────
+
+        string ScoreText()
+        {
+            int v = Loop != null ? Loop.Score : 0;
+            if (v != _scoreCache)
+            {
+                _scoreCache = v;
+                _scoreText = v.ToString();
+            }
+            return _scoreText;
+        }
+
+        string BestText()
+        {
+            if (_best != _bestCache)
+            {
+                _bestCache = _best;
+                _bestOnlyText = _best.ToString();
+                _bestMobileText = "最高 " + _bestOnlyText;
+            }
+            return _bestOnlyText;
+        }
+
+        string BestMobileText()
+        {
+            BestText();          // 顺手刷新缓存
+            return _bestMobileText;
+        }
+
+        string LinesText(out string unit)
+        {
+            int v = Loop != null ? Loop.LinesCleared : 0;
+            int mode = GameSettings.ElimMode;
+            if (v != _linesCache || mode != _linesModeCache)
+            {
+                _linesCache = v;
+                _linesModeCache = mode;
+                unit = mode == GameSettings.ElimLayer ? " 层" : " 行";
+                _linesOnlyText = v.ToString();
+                _linesMobileText = "消除 " + _linesOnlyText + unit;
+                _linesDeskText = _linesOnlyText + unit;
+            }
+            else
+            {
+                unit = mode == GameSettings.ElimLayer ? " 层" : " 行";
+            }
+            return _linesOnlyText;
         }
 
         void DrawScorePanel()
@@ -451,21 +517,22 @@ namespace MinecraftTetris
                 _valueFlash.normal.textColor = Color.Lerp(ValueColor, FlashColor, _scoreFlash / 0.4f);
                 scoreStyle = _valueFlash;
             }
-            GUI.Label(new Rect(1f, 2f, UiSkin.P(200f), UiSkin.P(40f)), Loop.Score.ToString(), _valueShadow);
-            GUI.Label(new Rect(0f, 0f, UiSkin.P(200f), UiSkin.P(40f)), Loop.Score.ToString(), scoreStyle);
+            GUI.Label(new Rect(1f, 2f, UiSkin.P(200f), UiSkin.P(40f)), ScoreText(), _valueShadow);
+            GUI.Label(new Rect(0f, 0f, UiSkin.P(200f), UiSkin.P(40f)), ScoreText(), scoreStyle);
             GUI.matrix = Matrix4x4.identity;
 
             y += UiSkin.P(46f);
             Text(new Rect(x, y, UiSkin.P(80f), UiSkin.P(30f)), "消除", _label, _labelShadow);
             // 层消模式下 LinesCleared 数的是层，单位跟着变一下，不然「12 行」其实是 12 层
-            string unit = GameSettings.ElimMode == GameSettings.ElimLayer ? " 层" : " 行";
+            string unit;
+            LinesText(out unit);
             Text(new Rect(x + UiSkin.P(46f), y - UiSkin.P(3f), UiSkin.P(200f), UiSkin.P(26f)),
-                Loop.LinesCleared + unit, _valueSmall, _valueSmallShadow);
+                _linesDeskText, _valueSmall, _valueSmallShadow);
 
             y += UiSkin.P(34f);
             Text(new Rect(x, y, UiSkin.P(80f), UiSkin.P(30f)), "最高", _label, _labelShadow);
             Text(new Rect(x + UiSkin.P(46f), y - UiSkin.P(3f), UiSkin.P(200f), UiSkin.P(26f)),
-                _best.ToString(), _valueSmall, _valueSmallShadow);
+                BestText(), _valueSmall, _valueSmallShadow);
 
             DrawAccentLine(panel);
         }

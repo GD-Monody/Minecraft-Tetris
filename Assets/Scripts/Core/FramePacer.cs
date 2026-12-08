@@ -63,11 +63,11 @@ namespace MinecraftTetris
 
             _elapsed += Time.unscaledDeltaTime;
             _frames++;
-            if (_elapsed < 2.5f)
+            if (_elapsed < 2.0f)
                 return;
 
             float fps = _frames / _elapsed;
-            bool enough = _frames >= 40;    // 2.5 秒至少 40 帧才算有效采样
+            bool enough = _frames >= 32;    // 2 秒至少 32 帧才算有效采样
             _frames = 0;
             _elapsed = 0f;
 
@@ -80,20 +80,24 @@ namespace MinecraftTetris
 
             // 只看前 30 秒左右（12 轮 × 2.5s）：跑起来之后状态基本稳定，再调也没意义
             _rounds++;
-            if (_rounds > 12)
+            if (_rounds > 20)
             {
                 enabled = false;
                 return;
             }
 
-            // 留 18% 余量：贴着目标帧率来回抖的机器，其实已经撑不住了。
+            // 留 15% 余量：贴着目标帧率来回抖的机器，其实已经撑不住了。
             // 要连续两轮不达标才降 —— 单轮通常是切场景、读盘这种一次性卡顿。
-            if (fps < _target * 0.82f)
+            if (fps < _target * 0.85f)
                 _badRounds++;
             else
                 _badRounds = 0;
 
-            if (_badRounds >= 2 && _index + 1 < Steps.Length)
+            // 掉得离谱（连目标六成都不到）就别等第二轮：这不是一次性卡顿，
+            // 再撑两秒只是让人多卡一会儿。
+            bool severe = fps < _target * 0.60f;
+
+            if ((_badRounds >= 2 || severe) && _index + 1 < Steps.Length)
             {
                 _badRounds = 0;
                 _index++;

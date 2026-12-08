@@ -154,6 +154,13 @@ namespace MinecraftTetris
                 // 结果 90Hz 屏上被 vsync 卡成 45fps，看起来就是「稳定地卡」。
                 QualitySettings.SetQualityLevel(Mathf.Min(2, QualitySettings.names.Length - 1), true);
 
+                // 阴影和逐像素点光在手机上纯属浪费：
+                // 方块本身只有贴图的明暗，落地阴影在深色背景里几乎看不出来，
+                // 但每个方块都要再跑一遍阴影 pass —— 场上几百块的时候 draw call 直接翻倍，
+                // 中端机就是在这里掉帧的。放在 SetQualityLevel 之后，不然会被档位重新拉回 1。
+                QualitySettings.shadows = ShadowQuality.Disable;
+                QualitySettings.pixelLightCount = 0;
+
                 // 关掉 vsync，改成自己锁帧。VSync 开着时 targetFrameRate 是被忽略的，
                 // 只能听屏幕的；关掉之后帧率才由我们说了算。
                 QualitySettings.vSyncCount = 0;

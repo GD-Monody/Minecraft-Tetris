@@ -23,6 +23,16 @@ namespace MinecraftTetris
         /// </summary>
         bool[,,] _settled;
 
+        /// <summary>
+        /// 还有多少格正在追赶自己的格位（塌落、结构方块重建、硬降后的滑入）。
+        ///
+        /// 场上一大半时间是静止的：方块在 _pieceCells 里下落，_cells 里的格子全都贴着格位。
+        /// 以前每帧照样把整个场地遍历一遍、逐格读 activeSelf（native 调用），
+        /// 10×20×10 的场地上千次白做的读 —— 手机上这就是一笔固定的每帧开销。
+        /// 用计数把它降到 0：没有格子在动，这段循环整个不进。
+        /// </summary>
+        int _moving;
+
         GameObject[] _pieceCells;
         Vector3[] _pieceVisual;
         Vector3[] _pieceTarget;
@@ -277,6 +287,9 @@ namespace MinecraftTetris
             UpdateFireFrame();
 
             // 落定的方块：朝自己的格子追，追上后就停在格子上（之后不再碰它）
+            // 没有格子在动时整段跳过：静止是常态，这一趟遍历在手机上就是白烧的每帧开销
+            if (_moving > 0)
+            {
             for (int x = 0; x < Grid.SizeX; x++)
                 for (int y = 0; y < Grid.SizeY; y++)
                     for (int z = 0; z < Grid.SizeZ; z++)
@@ -304,7 +317,7 @@ namespace MinecraftTetris
                             // 下落时的拉伸在这里复位；不回弹是因为落定后就不再进这个循环了，
                             // 想加落地弹跳得单独开一张动画表，代价不值。
                             go.transform.localScale = Vector3.one;
-                            _settled[x, y, z] = true;
+                            MarkSettled(x, y, z);
                             if (burn)
                                 UpdateFireCover(x, y, z);
                             continue;
@@ -323,6 +336,7 @@ namespace MinecraftTetris
                         if (burn)
                             UpdateFireCover(x, y, z);
                     }
+            }
 
             // 正在下落的方块：位置追目标，朝向按时间缓动到新角度
             if (_pieceCells == null)
@@ -356,6 +370,27 @@ namespace MinecraftTetris
         /// 只在进入缩放冻结的那一帧调一次：冻结期间画面不再更新，滑行中的
         /// 方块要是不收尾，解冻后会看到它们从半路继续滑。
         /// </summary>
+        /// <summary>这一格已经贴在格位上了。顺手把"正在动"的计数还回去。</summary>
+        void MarkSettled(int x, int y, int z)
+        {
+            if (!_settled[x, y, z])
+            {
+                _settled[x, y, z] = true;
+                if (_moving > 0)
+                    _moving--;
+            }
+        }
+
+        /// <summary>这一格要从半路追到格位。已经标过的别重复计数。</summary>
+        void MarkMoving(int x, int y, int z)
+        {
+            if (_settled[x, y, z])
+            {
+                _settled[x, y, z] = false;
+                _moving++;
+            }
+        }
+
         void SnapAll()
         {
             for (int x = 0; x < Grid.SizeX; x++)
@@ -369,7 +404,7 @@ namespace MinecraftTetris
                         var p = new Vector3(x, y, z);
                         _cellVisual[x, y, z] = p;
                         go.transform.position = p;
-                        _settled[x, y, z] = true;
+                        MarkSettled(x, y, z);
 
                         if (_burning != null && _burning[x, y, z])
                             UpdateFireCover(x, y, z);
@@ -420,14 +455,14 @@ namespace MinecraftTetris
                 go.transform.SetParent(transform, false);
                 _cells[x, y, z] = go;
                 _cellVisual[x, y, z] = new Vector3(x, y, z);
-                _settled[x, y, z] = true;
+                MarkSettled(x, y, z);
             }
             else if (!go.activeSelf)
             {
                 // 这一格刚由空变成有：直接出现在格子里。
                 // 不复用上一次留下的视觉位置，否则会看到它从别处滑进来（硬降后尤其明显）。
                 _cellVisual[x, y, z] = new Vector3(x, y, z);
-                _settled[x, y, z] = true;
+                MarkSettled(x, y, z);
             }
 
             int idx;
@@ -504,7 +539,7 @@ namespace MinecraftTetris
 
             _cellVisual[x, y, z] = new Vector3(x, y + drop, z);
             go.transform.position = _cellVisual[x, y, z];
-            _settled[x, y, z] = false;   // 从上面掉下来，交给 Update 追
+            MarkMoving(x, y, z);   // 从上面掉下来，交给 Update 追
         }
 
         /// <summary>把一格画成白闪（TNT 引信）或还原。</summary>
@@ -927,7 +962,7 @@ namespace MinecraftTetris
                         if (below > 0)
                         {
                             _cellVisual[x, y, z] = new Vector3(x, y + below, z);
-                            _settled[x, y, z] = false;   // 等下从高处追下来
+                            MarkMoving(x, y, z);   // 等下从高处追下来
                         }
                     }
         }
