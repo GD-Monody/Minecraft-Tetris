@@ -183,6 +183,7 @@ namespace MinecraftTetris
                 // 跑不满就往下降一档（120 → 90 → 60 → 45），见 FramePacer
                 FramePacer pacer = gameObject.AddComponent<FramePacer>();
                 pacer.Setup(hz);
+
             }
             _sfx = gameObject.AddComponent<SfxPlayer>();
             _music = gameObject.AddComponent<MusicPlayer>();
@@ -2602,6 +2603,17 @@ namespace MinecraftTetris
             // 预览层只给「下一个」相机渲染，主相机不画；建造台同理，它有自己的相机
             cam.cullingMask &= ~(1 << NextPreview.PreviewLayer);
             cam.cullingMask &= ~(1 << MoldWorkbench.WorkLayer);
+
+            // 3D 降采样：手机屏动辄 2800×1300，一帧光涂像素就五十多毫秒，
+            // 逻辑和界面加起来还不到 2ms —— 只能少涂点像素。
+            // **必须挂在相机对象上**：OnPreRender / OnPostRender 是相机回调，
+            // 挂在别的对象上根本不会被调用，相机就会一直渲染到没人看的缓冲里（整屏黑）。
+            if (MobileMode.Enabled)
+            {
+                RenderScale rs = cam.gameObject.AddComponent<RenderScale>();
+                rs.Cam = cam;
+                rs.Scale = 0.6f;
+            }
 
             CameraRig rig = cam.GetComponent<CameraRig>();
             if (rig == null)

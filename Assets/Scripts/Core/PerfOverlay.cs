@@ -32,14 +32,24 @@ namespace MinecraftTetris
         float _loop, _view, _hud, _ctl, _map;
         string _hzInfo = "";
 
+        /// <summary>GPU / CPU 帧时间（毫秒）。手机上分不清「渲染扛不住」和「逻辑扛不住」时，
+        /// 这两个数是唯一能直接回答问题的：GPU 高就是填充率/贴图，CPU 高就往下看各段。</summary>
+        float _gpuMs, _gpuSum;
+        float _cpuMs, _cpuSum;
+        int _timingSamples;
+        int _taps;
+        readonly FrameTiming[] _timings = new FrameTiming[1];
+
         GUIStyle _style;
-        readonly StringBuilder _sb = new StringBuilder(96);
+        readonly StringBuilder _sb = new StringBuilder(160);
 
         void Awake()
         {
-            // 平时不显示：手机上一直挂着太碍事。要量性能时用命令行带 -fps 启动
-            // （桌面版：MinecraftTetris.exe -fps）。计时本身几乎不花钱，留着随时能用。
-            _show = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fps") >= 0;
+            // 手机上默认开着：调性能时要求玩家先找到命令行参数不现实。
+            // 桌面版仍然只在带 -fps 时显示，免得截图里多一块东西。
+            // 关掉的办法见 Update 里的三次点击（手机上点面板三下会隐藏）。
+            _show = MobileMode.Enabled
+                || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fps") >= 0;
         }
 
         void Update()
@@ -54,6 +64,15 @@ namespace MinecraftTetris
             if (dt > 0.02f)
                 _slow++;
 
+            // GPU/CPU 帧时间：部分设备前几秒还没数据，拿不到就当 0 用，不影响其它数字
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, _timings) > 0)
+            {
+                _gpuSum += (float)_timings[0].gpuFrameTime;
+                _cpuSum += (float)_timings[0].cpuFrameTime;
+                _timingSamples++;
+            }
+
             if (_elapsed >= 1f)
             {
                 _fpsShown = _frames / _elapsed;
@@ -67,6 +86,15 @@ namespace MinecraftTetris
                 _ctl = (float)(PerfCounters.CtlMs / n);
                 _map = (float)(PerfCounters.MapMs / n);
                 PerfCounters.Reset();
+
+                if (_timingSamples > 0)
+                {
+                    _gpuMs = _gpuSum / _timingSamples;
+                    _cpuMs = _cpuSum / _timingSamples;
+                }
+                _gpuSum = 0f;
+                _cpuSum = 0f;
+                _timingSamples = 0;
 
                 // 屏幕刷新率 vs 我们锁的目标帧率：90Hz 屏锁 60 会退成 45，这个对照一眼能看出来
                 _hzInfo = "屏" + Mathf.RoundToInt(Screen.currentResolution.refreshRate)
@@ -94,8 +122,8 @@ namespace MinecraftTetris
             float rest = Mathf.Max(0f, _msShown - (_loop + _view + _hud + _ctl + _map));
 
             _sb.Length = 0;
-            _sb.Append(Mathf.RoundToInt(_fpsShown)).Append(" fps   ")
-               .Append(_msShown.ToString("0.0")).Append(" ms   卡顿 ").Append(_slowShown)
+            _sb.Append(Mathf.RoundToInt(_fpsShown)).Append(" fps  ")
+               .Append(_msShown.ToString("0.0")).Append(" ms  卡顿 ").Append(_slowShown)
                .Append("   ").Append(_hzInfo)
                .Append('\n')
                .Append("逻辑 ").Append(_loop.ToString("0.0"))
@@ -103,11 +131,33 @@ namespace MinecraftTetris
                .Append("  界面 ").Append(_hud.ToString("0.0"))
                .Append("  按键 ").Append(_ctl.ToString("0.0"))
                .Append("  俯视 ").Append(_map.ToString("0.0"))
-               .Append("  其余 ").Append(rest.ToString("0.0"));
+               .Append("  其余 ").Append(rest.ToString("0.0"))
+               .Append('\n')
+               .Append("GPU ").Append(_gpuMs.ToString("0.0"))
+               .Append("  CPU ").Append(_cpuMs.ToString("0.0"))
+               .Append("  ").Append(Screen.width).Append('×').Append(Screen.height);
 
-            float w = Mathf.Min(Screen.width * 0.94f, _style.fontSize * 26f);
-            float h = _style.fontSize * 3.0f;
+            float w = Mathf.Min(Screen.width * 0.96f, _style.fontSize * 33f);
+            float h = _style.fontSize * 3.6f;
             var box = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.008f, w, h);
+
+            // 手机上点三下收起：诊断完不想再挡画面，又不想为此重打一个包
+            if (Event.current != null && Event.current.type == EventType.MouseDown)
+            {
+                if (box.Contains(Event.current.mousePosition))
+                {
+                    _taps++;
+                    if (_taps >= 3)
+                    {
+                        _show = false;
+                        return;
+                    }
+                }
+                else
+                {
+                    _taps = 0;
+                }
+            }
 
             var old = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, 0.55f);

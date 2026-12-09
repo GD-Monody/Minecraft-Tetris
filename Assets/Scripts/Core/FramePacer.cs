@@ -1,3 +1,4 @@
+using System.Text;
 using UnityEngine;
 
 namespace MinecraftTetris
@@ -15,8 +16,16 @@ namespace MinecraftTetris
     /// </summary>
     public class FramePacer : MonoBehaviour
     {
-        /// <summary>可选的帧率档位，从高到低。</summary>
-        static readonly int[] Steps = { 120, 90, 60, 45 };
+        /// <summary>
+        /// 帧率档位：**必须是屏幕刷新率的整数分频**（hz、hz/2、hz/3…），而且按屏幕现算，
+        /// 不能写死 { 120, 90, 60, 45 }。
+        ///
+        /// 踩过的坑：手机 90Hz，降档降到 60 —— 90÷60=1.5，不是整数。
+        /// 安卓的合成器仍按 90Hz 出画面（vSyncCount=0 也拦不住 SurfaceFlinger），
+        /// 60 帧对齐下来就变成 45，而且帧间隔一长一短，看起来就是「库库掉帧」。
+        /// 所以档位只能取 90 / 45 / 30，宁可直接锁 45，也不要 60。
+        /// </summary>
+        int[] _steps = { 60 };
 
         int _target;
         int _index;
@@ -28,21 +37,40 @@ namespace MinecraftTetris
         /// <summary>启动后先空跑几秒：加载、编译着色器那些卡顿不算「性能不够」。</summary>
         float _warmup = 3f;
 
-        /// <summary>按屏幕刷新率挑一个不超过它的档位起步。</summary>
+        /// <summary>按屏幕刷新率生成分频档位，从高到低。</summary>
         public void Setup(int hz)
         {
-            _index = Steps.Length - 1;
-            for (int i = 0; i < Steps.Length; i++)
-            {
-                if (Steps[i] <= hz)
-                {
-                    _index = i;
-                    break;
-                }
-            }
-            _target = Steps[_index];
+            _steps = BuildSteps(hz);
+            _index = 0;
+            _target = _steps[0];
             Application.targetFrameRate = _target;
-            Debug.Log("[pacer] 屏幕 " + hz + "Hz，起步目标 " + _target + "fps");
+            StringBuilder sb = new StringBuilder(32);
+            for (int i = 0; i < _steps.Length; i++)
+            {
+                if (i > 0) sb.Append(" / ");
+                sb.Append(_steps[i]);
+            }
+            Debug.Log("[pacer] 屏幕 " + hz + "Hz，档位 " + sb + "，起步 " + _target + "fps");
+        }
+
+        /// <summary>只取能整除的档：hz、hz/2、hz/3、hz/4，低于 30 就不要了。</summary>
+        static int[] BuildSteps(int hz)
+        {
+            if (hz <= 0)
+                hz = 60;
+            var list = new System.Collections.Generic.List<int>(4);
+            for (int div = 1; div <= 4; div++)
+            {
+                if (hz % div != 0)
+                    continue;           // 不整除的一律不要，否则系统会再对齐一次
+                int v = hz / div;
+                if (v < 30)
+                    break;
+                list.Add(v);
+            }
+            if (list.Count == 0)
+                list.Add(Mathf.Max(30, hz));
+            return list.ToArray();
         }
 
         void Update()
@@ -97,11 +125,11 @@ namespace MinecraftTetris
             // 再撑两秒只是让人多卡一会儿。
             bool severe = fps < _target * 0.60f;
 
-            if ((_badRounds >= 2 || severe) && _index + 1 < Steps.Length)
+            if ((_badRounds >= 2 || severe) && _index + 1 < _steps.Length)
             {
                 _badRounds = 0;
                 _index++;
-                _target = Steps[_index];
+                _target = _steps[_index];
                 Application.targetFrameRate = _target;
                 Debug.Log("[pacer] 实测 " + fps.ToString("0") + "fps，降档到 " + _target);
             }
