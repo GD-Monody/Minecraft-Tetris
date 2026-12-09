@@ -45,11 +45,10 @@ namespace MinecraftTetris
 
         void Awake()
         {
-            // 手机上默认开着：调性能时要求玩家先找到命令行参数不现实。
-            // 桌面版仍然只在带 -fps 时显示，免得截图里多一块东西。
-            // 关掉的办法见 Update 里的三次点击（手机上点面板三下会隐藏）。
-            _show = MobileMode.Enabled
-                || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fps") >= 0;
+            // 平时不显示：手机上一直挂着太碍事。要量性能时用命令行带 -fps 启动
+            // （桌面版：Substrata.exe -fps；手机调试时临时把 MobileMode.Enabled 也放进来）。
+            // 计时本身几乎不花钱，留着随时能用。
+            _show = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fps") >= 0;
         }
 
         void Update()
