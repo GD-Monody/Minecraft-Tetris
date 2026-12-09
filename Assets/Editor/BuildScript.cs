@@ -195,7 +195,7 @@ namespace MinecraftTetris.EditorTools
         /// D:\DeepSeek-Harness\tools\android 被删掉之后，那里永远指着一个不存在的目录，
         /// 表现就是 JDK not found。现在命令行 > 环境变量 MT_ANDROID_TOOLS > 这个默认值，逐级兜底。
         /// </summary>
-        const string AndroidToolsFallback = "D:/DeepSeek-Harness/Alongsia/tools/android";
+        const string AndroidToolsFallback = "D:/DeepSeek-Harness/tools/android";
 
         static void ApplyAndroidToolPaths()
         {
