@@ -33,9 +33,10 @@ namespace MinecraftTetris
         int _frames;
         int _rounds;
         int _badRounds;
+        int _goodRounds;
 
         /// <summary>启动后先空跑几秒：加载、编译着色器那些卡顿不算「性能不够」。</summary>
-        float _warmup = 3f;
+        float _warmup = 5f;
 
         /// <summary>按屏幕刷新率生成分频档位，从高到低。</summary>
         public void Setup(int hz)
@@ -106,20 +107,26 @@ namespace MinecraftTetris
                 return;
             }
 
-            // 只看前 30 秒左右（12 轮 × 2.5s）：跑起来之后状态基本稳定，再调也没意义
+            // 不再「跑满 20 轮就停手」：那样一旦在开局（着色器还在编译）被误降，
+            // 后面就永远锁在低档 —— 实测过 90Hz 的机器被锁死在 30 帧。
             _rounds++;
-            if (_rounds > 20)
-            {
-                enabled = false;
-                return;
-            }
 
             // 留 15% 余量：贴着目标帧率来回抖的机器，其实已经撑不住了。
             // 要连续两轮不达标才降 —— 单轮通常是切场景、读盘这种一次性卡顿。
             if (fps < _target * 0.85f)
+            {
                 _badRounds++;
+                _goodRounds = 0;
+            }
             else
+            {
                 _badRounds = 0;
+                // 跑到目标的 95% 以上才算「有余量」，可以往上试（留点 vsync 抖动余地）
+                if (fps >= _target * 0.95f)
+                    _goodRounds++;
+                else
+                    _goodRounds = 0;
+            }
 
             // 掉得离谱（连目标六成都不到）就别等第二轮：这不是一次性卡顿，
             // 再撑两秒只是让人多卡一会儿。
@@ -128,10 +135,23 @@ namespace MinecraftTetris
             if ((_badRounds >= 2 || severe) && _index + 1 < _steps.Length)
             {
                 _badRounds = 0;
+                _goodRounds = 0;
                 _index++;
                 _target = _steps[_index];
                 Application.targetFrameRate = _target;
                 Debug.Log("[pacer] 实测 " + fps.ToString("0") + "fps，降档到 " + _target);
+                return;
+            }
+
+            // 升档：连续三轮都贴着目标跑满，说明还有余量。只降不升的话，
+            // 开局那次误降会一直跟着玩家，直到重开游戏。
+            if (_goodRounds >= 3 && _index > 0)
+            {
+                _goodRounds = 0;
+                _index--;
+                _target = _steps[_index];
+                Application.targetFrameRate = _target;
+                Debug.Log("[pacer] 跑得动，升档到 " + _target);
             }
         }
     }
