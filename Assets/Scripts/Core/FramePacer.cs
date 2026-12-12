@@ -94,6 +94,23 @@ namespace MinecraftTetris
                 return;
             }
 
+            // 开着性能角标时锁在最高档：角标本来就是拿来量「这台机器能跑多少」的，
+            // 自动降档会把它按在低档上，看到的数字全是节流后的假象（90Hz 屏上
+            // 目标 60 实际出 45fps，那是 2 个刷新周期凑出来的，不是 GPU 只跑得到 45）。
+            if (PerfOverlay.Enabled)
+            {
+                if (_index != 0)
+                {
+                    _index = 0;
+                    _target = _steps[0];
+                    Application.targetFrameRate = _target;
+                    ApplyRenderLevel();
+                }
+                _frames = 0;
+                _elapsed = 0f;
+                return;
+            }
+
             if (_warmup > 0f)
             {
                 _warmup -= Time.unscaledDeltaTime;

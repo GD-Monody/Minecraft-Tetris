@@ -374,6 +374,10 @@ namespace MinecraftTetris.EditorTools
             // 注册表键带产品名（PlayerPrefs 前缀），不改的话两个游戏会共用一份存档。
             PlayerSettings.companyName = "monody";
             PlayerSettings.productName = "Substrata";
+
+            // 打开帧耗时统计：不开的话 FrameTimingManager 永远返回 0，
+            // 手机上分不清「渲染扛不住」还是「被节流」，只能靠猜（踩过：角标里 GPU 一直 0.0）。
+            PlayerSettings.enableFrameTimingStats = true;
         }
 
         /// <summary>像素风必须用 Point 过滤、不压缩、无 mipmap，否则小尺寸贴图会被拉糊。</summary>

@@ -140,7 +140,8 @@ namespace MinecraftTetris
                .Append("  俯视 ").Append(_map.ToString("0.0"))
                .Append("  其余 ").Append(rest.ToString("0.0"))
                .Append('\n')
-               .Append("GPU ").Append(_gpuMs.ToString("0.0"))
+               .Append("有效 ").Append((_loop + _view + _hud + _ctl + _map).ToString("0.0"))
+               .Append("  GPU ").Append(_gpuMs.ToString("0.0"))
                .Append("  CPU ").Append(_cpuMs.ToString("0.0"))
                .Append("  ").Append(Screen.width).Append('×').Append(Screen.height);
 
