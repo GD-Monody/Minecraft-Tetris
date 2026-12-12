@@ -20,7 +20,9 @@ namespace MinecraftTetris
     /// </summary>
     public class PerfOverlay : MonoBehaviour
     {
-        bool _show;
+        /// <summary>是否显示。桌面用 -fps 启动打开，手机在「设置 → 屏幕」里手动打开，
+        /// 三击角标本体可以收起（不想为了关掉它重打一个包）。</summary>
+        public static bool Enabled;
 
         int _frames;
         float _elapsed;
@@ -45,15 +47,14 @@ namespace MinecraftTetris
 
         void Awake()
         {
-            // 平时不显示：手机上一直挂着太碍事。要量性能时用命令行带 -fps 启动
-            // （桌面版：Substrata.exe -fps；手机调试时临时把 MobileMode.Enabled 也放进来）。
+            // 平时不显示：手机上一直挂着太碍事。桌面用 -fps 启动；手机在设置里打开。
             // 计时本身几乎不花钱，留着随时能用。
-            _show = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fps") >= 0;
+            Enabled = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fps") >= 0;
         }
 
         void Update()
         {
-            if (!_show)
+            if (!Enabled)
                 return;
 
             float dt = Time.unscaledDeltaTime;
@@ -107,7 +108,7 @@ namespace MinecraftTetris
 
         void OnGUI()
         {
-            if (!_show)
+            if (!Enabled)
                 return;
 
             if (_style == null)
@@ -148,7 +149,7 @@ namespace MinecraftTetris
                     _taps++;
                     if (_taps >= 3)
                     {
-                        _show = false;
+                        Enabled = false;
                         return;
                     }
                 }

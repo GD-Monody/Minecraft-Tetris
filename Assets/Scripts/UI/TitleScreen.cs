@@ -1116,6 +1116,14 @@ namespace MinecraftTetris
                     : UiSkin.Theme.Light;
             });
 
+            // 性能角标：手机上没法带命令行参数，只能这里开。
+            // 打开后屏幕顶上会出现 fps / 卡顿帧数 / 各段耗时，量完三击角标就收起来。
+            if (MobileMode.Enabled)
+            {
+                labels.Add(PerfOverlay.Enabled ? "性能角标：开" : "性能角标：关");
+                acts.Add(() => PerfOverlay.Enabled = !PerfOverlay.Enabled);
+            }
+
             DrawGroupPage("屏幕", labels.ToArray(), acts.ToArray());
         }
 
