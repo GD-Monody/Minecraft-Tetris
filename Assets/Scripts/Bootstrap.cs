@@ -165,11 +165,17 @@ namespace MinecraftTetris
                 // 只能听屏幕的；关掉之后帧率才由我们说了算。
                 QualitySettings.vSyncCount = 0;
 
-                // 刷新率用 refreshRateRatio（2022.2 起给的浮点值）：
-                // 整数版 refreshRate 在部分安卓机上固定报 60，和 120Hz 屏对不上。
-                float hzF = (float)Screen.currentResolution.refreshRateRatio.value;
+                // 刷新率取两个来源里**大的那个**。
+                // 2022.2 的 refreshRateRatio 是浮点、更准，但安卓上它报的是「当前显示模式」
+                // 的刷新率：应用没申请高刷时系统还挂在 60Hz 模式下，读到 60 就再也不升了
+                // （实测 90Hz 屏上被读成 60，角标一直显示「目标 60、实测 45」，
+                // 45 还是 90÷2 凑出来的，等于永远吃不到这块屏）。
+                // 整数版 refreshRate 在个别机型上又固定报 60。两个都读、取最大，再夹到 120。
+                float hzRatio = (float)Screen.currentResolution.refreshRateRatio.value;
+                float hzInt = Screen.currentResolution.refreshRate;
+                float hzF = Mathf.Max(hzRatio, hzInt);
                 if (hzF < 1f)
-                    hzF = Screen.currentResolution.refreshRate;
+                    hzF = 60f;
                 int hz = Mathf.RoundToInt(hzF);
                 if (hz < 60) hz = 60;
                 if (hz > 120) hz = 120;
@@ -2612,10 +2618,10 @@ namespace MinecraftTetris
             {
                 RenderScale rs = cam.gameObject.AddComponent<RenderScale>();
                 rs.Cam = cam;
-                // 起步一律 0.6。之前按「像素数超过 240 万就降到 0.5」试过一版，
-                // 真机上玩家一眼就看出方块糊了 —— 这个代价换不来对应的帧率提升，
-                // 回退。真正的开销在别处（全屏叠加），见 FramePacer 的说明。
-                rs.Base = 0.6f;
+                // 起步 0.75：真机角标实测 GPU 只有 3ms（0.6 比例时），
+                // 而帧时间卡在 22ms —— 瓶颈根本不在 GPU，把 3D 画粗纯属白亏画质。
+                // 提到 0.75（像素量约 1.56 倍）把清晰度找回来，GPU 仍有富余。
+                rs.Base = 0.75f;
                 rs.Scale = rs.Base;
 
                 // 帧率掉档时一起把 3D 画粗一点（见 FramePacer.ApplyRenderLevel）
