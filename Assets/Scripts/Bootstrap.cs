@@ -2612,10 +2612,10 @@ namespace MinecraftTetris
             {
                 RenderScale rs = cam.gameObject.AddComponent<RenderScale>();
                 rs.Cam = cam;
-                // 分辨率越高，3D 给得越低：2800×1300 这种屏按 0.6 算仍有 130 万像素，
-                // 中端机填不过来；两百万像素以下的屏维持 0.6 就够清楚。
-                float px = Screen.width * (float)Screen.height;
-                rs.Base = px > 2.4e6f ? 0.5f : 0.6f;
+                // 起步一律 0.6。之前按「像素数超过 240 万就降到 0.5」试过一版，
+                // 真机上玩家一眼就看出方块糊了 —— 这个代价换不来对应的帧率提升，
+                // 回退。真正的开销在别处（全屏叠加），见 FramePacer 的说明。
+                rs.Base = 0.6f;
                 rs.Scale = rs.Base;
 
                 // 帧率掉档时一起把 3D 画粗一点（见 FramePacer.ApplyRenderLevel）

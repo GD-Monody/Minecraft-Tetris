@@ -34,7 +34,7 @@ namespace MinecraftTetris
         public void ApplyLevel(int index, int count)
         {
             float t = count <= 1 ? 0f : Mathf.Clamp01((float)index / (count - 1));
-            SetScale(Mathf.Lerp(Base, Base * 0.66f, t));
+            SetScale(Mathf.Lerp(Base, Base * 0.85f, t));
         }
 
         public void SetScale(float s)
