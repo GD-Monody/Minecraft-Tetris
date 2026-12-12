@@ -115,9 +115,16 @@ namespace MinecraftTetris
             {
                 _style = new GUIStyle(GUI.skin.label);
                 _style.alignment = TextAnchor.MiddleCenter;
-                _style.fontSize = Mathf.Max(11, Mathf.RoundToInt(Screen.height * 0.019f));
+                _style.wordWrap = false;
                 _style.normal.textColor = new Color(1f, 1f, 1f, 0.92f);
             }
+
+            // 字号按**宽度**定。之前按高度算：竖屏 1316×2832 上得到 53px，
+            // 一行四十来个字根本放不下，折成五行、又被 3.6 行高的底条裁掉，
+            // 手机上只能看见后半截。按宽度 0.026 算，1316 → 34px，一行刚好放得下。
+            int fs = Mathf.Clamp(Mathf.RoundToInt(Screen.width * 0.026f), 16,
+                                 Mathf.Max(16, Mathf.RoundToInt(Screen.height * 0.019f)));
+            _style.fontSize = fs;
 
             float rest = Mathf.Max(0f, _msShown - (_loop + _view + _hud + _ctl + _map));
 
@@ -137,9 +144,14 @@ namespace MinecraftTetris
                .Append("  CPU ").Append(_cpuMs.ToString("0.0"))
                .Append("  ").Append(Screen.width).Append('×').Append(Screen.height);
 
-            float w = Mathf.Min(Screen.width * 0.96f, _style.fontSize * 33f);
-            float h = _style.fontSize * 3.6f;
-            var box = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.008f, w, h);
+            float w = Mathf.Min(Screen.width * 0.98f, fs * 40f);
+            float h = fs * 3.9f;
+            // 手机上往下让开顶部统计条（分数 / 撤销 / 暂停）：角标是后挂的，
+            // 画在统计条下面，不然第一行的 fps 正好被分数面板压住。
+            float top = MobileMode.Enabled
+                ? Hud.MobileBarHeight + fs * 0.25f
+                : Screen.height * 0.008f;
+            var box = new Rect((Screen.width - w) * 0.5f, top, w, h);
 
             // 手机上点三下收起：诊断完不想再挡画面，又不想为此重打一个包
             if (Event.current != null && Event.current.type == EventType.MouseDown)
