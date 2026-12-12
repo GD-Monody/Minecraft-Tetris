@@ -153,12 +153,7 @@ def main():
         raise SystemExit(1)
     parts.append(part)
 
-    # 收尾：回到主菜单再淡出（放在手机段之后，别让视频在那儿断掉）
-    ok, part = build_segment("09_end", 228.0, 3.5, None)
-    print(("  OK   " if ok else "  失败 ") + "09_end")
-    if not ok:
-        raise SystemExit(1)
-    parts.append(part)
+    # 结尾就停在手机演示上：不再接电脑端回主菜单那一镜（用户要求）。
 
     ok, part = build_card_segment("outro", card_out, 3.0)
     if not ok:
@@ -175,7 +170,7 @@ def main():
                 "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", silent]):
         raise SystemExit(1)
 
-    total = 3.0 + sum(s[2] for s in SEGMENTS) + 10.5 + 3.5 + 3.0
+    total = 3.0 + sum(s[2] for s in SEGMENTS) + 10.5 + 3.0
     final = os.path.join(OUT_DIR, "demo.mp4")
     ok = run([FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-i", silent,
               "-af", "afade=t=in:st=0:d=1.0,afade=t=out:st={:.2f}:d=1.5".format(total - 1.5),
