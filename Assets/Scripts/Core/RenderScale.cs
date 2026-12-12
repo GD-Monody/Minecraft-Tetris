@@ -12,6 +12,13 @@ namespace MinecraftTetris
     /// 为什么不用 Screen.SetResolution：那会把 Screen.width 也改掉，
     /// IMGUI 的布局全按 Screen 尺寸算，界面会整体放大、按钮挤在一起。
     /// 这里只有 3D 走小缓冲，IMGUI 是在相机之后画的，仍拿原生分辨率，字不会糊。
+    ///
+    /// **缓冲必须按相机的视口（Camera.rect）算，不能按整屏算**：
+    /// 手机上主相机只占中间那块（上下被统计条和操作条切掉），如果缓冲按整屏建，
+    /// 相机在缓冲里仍按 rect 画在中间一条，最后整张缓冲又被拉回屏幕 ——
+    /// 于是那条画面被再压一次，场地就成了扁的（v0.1 手机竖屏实测：格子 31 宽 21 高）。
+    /// 正确做法是：缓冲 = 视口尺寸 × Scale，渲染时把 rect 临时置满，
+    /// 画完再拉回视口那一块，几何比例就一比一了。
     /// </summary>
     public class RenderScale : MonoBehaviour
     {
@@ -22,6 +29,8 @@ namespace MinecraftTetris
 
         RenderTexture _rt;
         int _w, _h;
+        Rect _rect;         // 上一帧的视口，变了要重建
+        Rect _renderRect;   // 渲染中临时置满之前的视口
 
         void OnEnable()
         {
@@ -38,8 +47,8 @@ namespace MinecraftTetris
                     return;
                 Rebuild();
             }
-            // 手机不会变，桌面拖窗口验证时会变，重建一下免得画面被拉变形
-            if (Screen.width != _w || Screen.height != _h)
+            // 手机不会变，桌面拖窗口验证时会变；视口也会变（上下让出操作条时）
+            if (Screen.width != _w || Screen.height != _h || Cam.rect != _rect)
                 Rebuild();
         }
 
@@ -50,9 +59,14 @@ namespace MinecraftTetris
 
             _w = Screen.width;
             _h = Screen.height;
+            _rect = Cam.rect;
 
-            int w = Mathf.Max(320, Mathf.RoundToInt(_w * Scale));
-            int h = Mathf.Max(180, Mathf.RoundToInt(_h * Scale));
+            // 只给视口那块分配像素：rect 之外的区域反正是 IMGUI 在盖
+            float vw = Mathf.Max(1f, _w * _rect.width);
+            float vh = Mathf.Max(1f, _h * _rect.height);
+
+            int w = Mathf.Max(160, Mathf.RoundToInt(vw * Scale));
+            int h = Mathf.Max(90, Mathf.RoundToInt(vh * Scale));
 
             if (_rt != null)
             {
@@ -72,16 +86,31 @@ namespace MinecraftTetris
         {
             if (_rt == null)
                 Rebuild();
-            if (Cam != null && _rt != null)
-                Cam.targetTexture = _rt;
+            if (Cam == null || _rt == null)
+                return;
+
+            // 缓冲已经是视口大小了，渲染时要把它当整块用：rect 临时置满，
+            // 否则相机还会在缓冲里给操作条留一条黑边，等于又缩了一次。
+            _renderRect = Cam.rect;
+            Cam.rect = new Rect(0f, 0f, 1f, 1f);
+            Cam.targetTexture = _rt;
         }
 
         void OnPostRender()
         {
             if (_rt == null || Cam == null)
                 return;
+
             Cam.targetTexture = null;
+            Cam.rect = _renderRect;
+
+            // 拉回屏幕时只铺视口那一块（像素坐标，左下原点），别铺满整屏
+            Rect r = _renderRect;
+            Rect px = new Rect(r.x * Screen.width, r.y * Screen.height,
+                               r.width * Screen.width, r.height * Screen.height);
+            GL.Viewport(px);
             Graphics.Blit(_rt, null as RenderTexture);
+            GL.Viewport(new Rect(0f, 0f, Screen.width, Screen.height));
         }
 
         void OnDisable()
