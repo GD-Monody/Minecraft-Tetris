@@ -2618,10 +2618,10 @@ namespace MinecraftTetris
             {
                 RenderScale rs = cam.gameObject.AddComponent<RenderScale>();
                 rs.Cam = cam;
-                // 起步 0.75：真机角标实测 GPU 只有 3ms（0.6 比例时），
-                // 而帧时间卡在 22ms —— 瓶颈根本不在 GPU，把 3D 画粗纯属白亏画质。
-                // 提到 0.75（像素量约 1.56 倍）把清晰度找回来，GPU 仍有富余。
-                rs.Base = 0.75f;
+                // 起步 1.0 = 不降采样，原生像素。实测 0.75 时 GPU 3.9ms、帧率稳 90，
+                // 满分辨率按像素量折算约 7ms，仍在 11.1ms 预算内，没必要糊。
+                // 真跑不动时 FramePacer 会降档，比例跟着回到 0.85（那时才重新走缓冲）。
+                rs.Base = 1f;
                 rs.Scale = rs.Base;
 
                 // 帧率掉档时一起把 3D 画粗一点（见 FramePacer.ApplyRenderLevel）

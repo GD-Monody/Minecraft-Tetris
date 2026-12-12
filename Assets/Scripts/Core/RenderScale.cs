@@ -49,6 +49,7 @@ namespace MinecraftTetris
         int _w, _h;
         Rect _rect;         // 上一帧的视口，变了要重建
         Rect _renderRect;   // 渲染中临时置满之前的视口
+        bool _direct;       // 满分辨率：直接画到屏幕，不过缓冲
 
         void OnEnable()
         {
@@ -79,6 +80,22 @@ namespace MinecraftTetris
             _h = Screen.height;
             _rect = Cam.rect;
 
+            // 比例到 1 就不降采样了：直接按相机视口画到屏幕，省掉一次全屏 Blit。
+            // 这时候那条「缓冲按视口建」的补丁也就不需要了 —— 直接渲染本来就走 rect。
+            if (Scale >= 0.99f)
+            {
+                if (_rt != null)
+                {
+                    Cam.targetTexture = null;
+                    _rt.Release();
+                    Destroy(_rt);
+                    _rt = null;
+                }
+                _direct = true;
+                return;
+            }
+            _direct = false;
+
             // 只给视口那块分配像素：rect 之外的区域反正是 IMGUI 在盖
             float vw = Mathf.Max(1f, _w * _rect.width);
             float vh = Mathf.Max(1f, _h * _rect.height);
@@ -102,6 +119,8 @@ namespace MinecraftTetris
 
         void OnPreRender()
         {
+            if (_direct)
+                return;
             if (_rt == null)
                 Rebuild();
             if (Cam == null || _rt == null)
@@ -116,7 +135,7 @@ namespace MinecraftTetris
 
         void OnPostRender()
         {
-            if (_rt == null || Cam == null)
+            if (_direct || _rt == null || Cam == null)
                 return;
 
             Cam.targetTexture = null;
