@@ -60,8 +60,13 @@ namespace MinecraftTetris
             float dt = Time.unscaledDeltaTime;
             _frames++;
             _elapsed += dt;
-            // 20ms ≈ 50fps：超过这个数，60Hz 上就会漏一次刷新
-            if (dt > 0.02f)
+            // 阈值跟着目标帧率走：原来固定 20ms，在「目标 45」时每帧都是 22ms，
+            // 于是每秒报 45 次「卡顿」，看着像整局都在卡，其实一帧没漏。
+            // 现在按目标帧间隔的 1.5 倍算，漏掉一整拍才算一次。
+            float cap = Application.targetFrameRate > 0
+                ? 1.5f / Application.targetFrameRate
+                : 0.02f;
+            if (dt > Mathf.Max(0.02f, cap))
                 _slow++;
 
             // GPU/CPU 帧时间：部分设备前几秒还没数据，拿不到就当 0 用，不影响其它数字
