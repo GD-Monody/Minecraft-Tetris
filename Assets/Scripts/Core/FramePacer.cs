@@ -27,6 +27,9 @@ namespace MinecraftTetris
         /// </summary>
         int[] _steps = { 60 };
 
+        /// <summary>3D 降采样器（可选）。降档时一起把 3D 画粗一点。</summary>
+        public RenderScale Render;
+
         int _target;
         int _index;
         float _elapsed;
@@ -45,6 +48,7 @@ namespace MinecraftTetris
             _index = 0;
             _target = _steps[0];
             Application.targetFrameRate = _target;
+            ApplyRenderLevel();
             StringBuilder sb = new StringBuilder(32);
             for (int i = 0; i < _steps.Length; i++)
             {
@@ -52,6 +56,12 @@ namespace MinecraftTetris
                 sb.Append(_steps[i]);
             }
             Debug.Log("[pacer] 屏幕 " + hz + "Hz，档位 " + sb + "，起步 " + _target + "fps");
+        }
+
+        void ApplyRenderLevel()
+        {
+            if (Render != null)
+                Render.ApplyLevel(_index, _steps.Length);
         }
 
         /// <summary>只取能整除的档：hz、hz/2、hz/3、hz/4，低于 30 就不要了。</summary>
@@ -139,6 +149,7 @@ namespace MinecraftTetris
                 _index++;
                 _target = _steps[_index];
                 Application.targetFrameRate = _target;
+                ApplyRenderLevel();
                 Debug.Log("[pacer] 实测 " + fps.ToString("0") + "fps，降档到 " + _target);
                 return;
             }
@@ -151,6 +162,7 @@ namespace MinecraftTetris
                 _index--;
                 _target = _steps[_index];
                 Application.targetFrameRate = _target;
+                ApplyRenderLevel();
                 Debug.Log("[pacer] 跑得动，升档到 " + _target);
             }
         }

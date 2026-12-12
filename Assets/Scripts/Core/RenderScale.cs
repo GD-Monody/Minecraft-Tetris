@@ -27,6 +27,24 @@ namespace MinecraftTetris
         /// <summary>3D 渲染分辨率比例。0.6 时像素量降到 36%。</summary>
         public float Scale = 0.6f;
 
+        /// <summary>满档时的比例。分辨率越高给得越低（像素数超过 240 万时 0.5）。</summary>
+        public float Base = 0.6f;
+
+        /// <summary>按帧率档位调比例：掉一档就把 3D 再画粗一点，稳住 60 比模糊一点更值。</summary>
+        public void ApplyLevel(int index, int count)
+        {
+            float t = count <= 1 ? 0f : Mathf.Clamp01((float)index / (count - 1));
+            SetScale(Mathf.Lerp(Base, Base * 0.66f, t));
+        }
+
+        public void SetScale(float s)
+        {
+            if (Mathf.Abs(s - Scale) < 0.001f)
+                return;
+            Scale = s;
+            Rebuild();
+        }
+
         RenderTexture _rt;
         int _w, _h;
         Rect _rect;         // 上一帧的视口，变了要重建
