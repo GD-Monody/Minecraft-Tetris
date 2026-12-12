@@ -62,8 +62,6 @@ def make_card(name, title, subtitle, lines):
 
     center(title, f_title, 330, (26, 34, 48))
     center(subtitle, f_sub, 560, (74, 85, 104))
-    # 标题与副标题之间一条细线
-    d.line([(W / 2 - 90, 530), (W / 2 + 90, 530)], fill=(150, 162, 180), width=2)
     for i, line in enumerate(lines):
         center(line, f_line, 760 + i * 56, (110, 120, 136))
     path = os.path.join(TMP, name + ".png")
@@ -111,6 +109,10 @@ def build_phone_segment(name, start, dur, caption):
     alpha = f"min(1,max(0,(t-0.7)/0.4))*min(1,max(0,({dur - 0.9:.1f}-t)/0.5))"
     vf.append("drawtext=fontfile='{}':text='{}':fontsize=44:fontcolor=white:"
               "x=(w-text_w)/2:y=952:alpha='{}'".format(FONT, caption, alpha))
+    # 这一镜现在就是结尾，最后淡出到背景色，别硬切
+    # 淡到画面底色而不是黑色：竖屏片段两侧本来就是那块浅蓝，
+    # 淡到黑会先变成一片灰，很脏
+    vf.append("fade=t=out:st={:.2f}:d=0.9:color=0xE8EDF5".format(dur - 0.9))
     vf.append("format=yuv420p")
     args = [FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
             "-ss", str(start), "-t", str(dur), "-i", PHONE_SRC,
@@ -155,10 +157,6 @@ def main():
 
     # 结尾就停在手机演示上：不再接电脑端回主菜单那一镜（用户要求）。
 
-    ok, part = build_card_segment("outro", card_out, 3.0)
-    if not ok:
-        raise SystemExit(1)
-    parts.append(part)
 
     lst = os.path.join(TMP, "concat.txt")
     with open(lst, "w", encoding="utf-8") as f:
@@ -170,7 +168,7 @@ def main():
                 "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", silent]):
         raise SystemExit(1)
 
-    total = 3.0 + sum(s[2] for s in SEGMENTS) + 10.5 + 3.0
+    total = 3.0 + sum(s[2] for s in SEGMENTS) + 10.5
     final = os.path.join(OUT_DIR, "demo.mp4")
     ok = run([FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-i", silent,
               "-af", "afade=t=in:st=0:d=1.0,afade=t=out:st={:.2f}:d=1.5".format(total - 1.5),
