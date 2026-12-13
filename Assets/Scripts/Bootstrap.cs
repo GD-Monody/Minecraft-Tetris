@@ -188,6 +188,12 @@ namespace MinecraftTetris
                 // FramePacer 不再挂：vsync 跟着屏幕走之后没有「目标帧率」可降，
                 // 它的升降档逻辑只会和合成器打架（见上面 vSyncCount 的注释）。
                 // 类保留，以后真有跑不动的机型再按 GPU 耗时（而不是帧率）接回来。
+
+                // 但目标帧率必须显式设成屏幕刷新率：移动端 targetFrameRate 默认 -1，
+                // 含义是「省电锁 30」。撤掉 FramePacer 后没人再写它，-1 的 30fps
+                // 计时器就在帧头空等（真机探针：头 30ms / 尾 2.8ms，90Hz 屏跑 30fps）。
+                // vsync 理论上覆盖它，这条呈现路径上实际没有——两个都设才稳。
+                Application.targetFrameRate = hz;
             }
             _sfx = gameObject.AddComponent<SfxPlayer>();
             _music = gameObject.AddComponent<MusicPlayer>();
