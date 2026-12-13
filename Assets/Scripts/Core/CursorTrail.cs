@@ -110,6 +110,17 @@ namespace MinecraftTetris
 
         void Update()
         {
+            // 真触屏设备上没有鼠标：Input.mousePosition 在安卓上会跟着手指走，
+            // 于是每根手指都拖着一条彗尾 + 一颗自转方框光标（几十趟 DrawTexture，
+            // 每趟都改 GUI.matrix 打断合批）。这是给桌面鼠标做的装饰，手机上整段关掉。
+            // -mobile 在电脑上调版式时保留（那时真有鼠标）。
+            if (MobileMode.Enabled && !MobileMode.Forced)
+            {
+                _count = 0;
+                _seenMouse = false;
+                return;
+            }
+
             float dt = Time.unscaledDeltaTime;
             _time += dt;
 
