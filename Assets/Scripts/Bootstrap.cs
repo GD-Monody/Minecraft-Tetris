@@ -161,9 +161,12 @@ namespace MinecraftTetris
                 QualitySettings.shadows = ShadowQuality.Disable;
                 QualitySettings.pixelLightCount = 0;
 
-                // 关掉 vsync，改成自己锁帧。VSync 开着时 targetFrameRate 是被忽略的，
-                // 只能听屏幕的；关掉之后帧率才由我们说了算。
-                QualitySettings.vSyncCount = 0;
+                // 开 vsync、跟着屏幕刷新率走。以前是 vSyncCount=0 + targetFrameRate
+                // 自己锁帧 + FramePacer 降档，真机探针证明那套在这台机器上是反效果：
+                // 脚本 1.2ms / GPU 2ms 的负载，帧尾却等 31~65ms（Swappy/锁帧的攒帧），
+                // 90Hz 屏被压到 30 甚至 15fps。关掉 Swappy（见 BuildScript）之后
+                // 直接按屏幕节拍出帧最顺，也不再需要降档。
+                QualitySettings.vSyncCount = 1;
                 QualitySettings.antiAliasing = 0;
 
                 // 刷新率取两个来源里**大的那个**。
@@ -182,9 +185,9 @@ namespace MinecraftTetris
                 Debug.Log("[mobile] 屏幕 " + hz + "Hz，画质档=" + QualitySettings.names[QualitySettings.GetQualityLevel()]);
                 Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
-                FramePacer pacer = gameObject.AddComponent<FramePacer>();
-                pacer.Setup(hz);
-
+                // FramePacer 不再挂：vsync 跟着屏幕走之后没有「目标帧率」可降，
+                // 它的升降档逻辑只会和合成器打架（见上面 vSyncCount 的注释）。
+                // 类保留，以后真有跑不动的机型再按 GPU 耗时（而不是帧率）接回来。
             }
             _sfx = gameObject.AddComponent<SfxPlayer>();
             _music = gameObject.AddComponent<MusicPlayer>();

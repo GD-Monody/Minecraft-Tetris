@@ -142,6 +142,13 @@ namespace MinecraftTetris.EditorTools
             PlayerSettings.Android.useCustomKeystore = false;
             EditorUserBuildSettings.buildAppBundle = false;
 
+            // 关掉 Swappy（Unity 的安卓帧率平滑层）。真机探针读数：脚本 1.2ms、
+            // GPU 2ms，但「脚本收尾→帧结束」等了 31~65ms —— Swappy 为了「平滑」
+            // 会按自己的节奏攒帧/推迟呈现，把 90Hz 屏压到 30 甚至 15fps，
+            // 而且 targetFrameRate 的降档判定被它的等待时间骗着越降越低。
+            // 这游戏逻辑极轻，直接按屏幕刷新率出帧（vSyncCount=1）最顺。
+            PlayerSettings.Android.optimizedFramePacing = false;
+
             // 三端布局都做了，横竖都放开；倒着拿手机那种不放开
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = true;
