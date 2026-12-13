@@ -86,9 +86,13 @@ namespace MinecraftTetris
             // 阈值跟着目标帧率走：原来固定 20ms，在「目标 45」时每帧都是 22ms，
             // 于是每秒报 45 次「卡顿」，看着像整局都在卡，其实一帧没漏。
             // 现在按目标帧间隔的 1.5 倍算，漏掉一整拍才算一次。
-            float cap = Application.targetFrameRate > 0
-                ? 1.5f / Application.targetFrameRate
-                : 0.02f;
+            // vsync 开着时 targetFrameRate 是 -1，目标就是屏幕刷新率
+            int target = Application.targetFrameRate > 0
+                ? Application.targetFrameRate
+                : Mathf.RoundToInt(Screen.currentResolution.refreshRateRatio.value > 0
+                    ? (float)Screen.currentResolution.refreshRateRatio.value
+                    : Screen.currentResolution.refreshRate);
+            float cap = target > 0 ? 1.5f / target : 0.02f;
             if (dt > Mathf.Max(0.02f, cap))
                 _slow++;
 
@@ -133,8 +137,10 @@ namespace MinecraftTetris
                 _probeSamples = 0;
 
                 // 屏幕刷新率 vs 我们锁的目标帧率：90Hz 屏锁 60 会退成 45，这个对照一眼能看出来
+                int tgt = Application.targetFrameRate > 0 ? Application.targetFrameRate
+                    : Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
                 _hzInfo = "屏" + Mathf.RoundToInt(Screen.currentResolution.refreshRate)
-                          + " / 目标" + Application.targetFrameRate;
+                          + " / 目标" + (QualitySettings.vSyncCount > 0 ? tgt + "(vsync)" : tgt.ToString());
 
                 _frames = 0;
                 _slow = 0;
@@ -219,10 +225,13 @@ namespace MinecraftTetris
                .Append("等待: 头 ").Append(_headGapMs.ToString("0.0"))
                .Append("  尾 ").Append(_tailGapMs.ToString("0.0"))
                .Append("  vsync ").Append(QualitySettings.vSyncCount)
-               .Append("  节流 ").Append(Application.targetFrameRate);
+               .Append("  目标 ").Append(Application.targetFrameRate);
 
             float w = Mathf.Min(Screen.width * 0.98f, fs * 40f);
-            float h = fs * 4.9f;   // 四行：加了空等探针那一行
+            // 盒高按行数 × 实际行高算：label 行高含 padding ≈ 1.33×fontSize，
+            // 四行要 ~5.4fs。之前写死 4.9fs，最后一行下半截被裁（真机反馈）。
+            // 不用 CalcHeight：那要每帧 new GUIContent + 量文本，探针自己不能变成开销。
+            float h = fs * 1.36f * 4 + fs * 0.3f;
             // 手机上往下让开顶部统计条（分数 / 撤销 / 暂停）：角标是后挂的，
             // 画在统计条下面，不然第一行的 fps 正好被分数面板压住。
             float top = MobileMode.Enabled
