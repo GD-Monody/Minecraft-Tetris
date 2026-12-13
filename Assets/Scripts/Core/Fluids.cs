@@ -322,6 +322,14 @@ namespace MinecraftTetris
             if (_amount == null)
                 return false;
 
+            // 四种流体全都允许流动时不可能有要固化的格子，整趟扫描直接省掉。
+            // 这个函数每帧都被 Tick 调（不是只在 0.1s 的流动拍上），默认设置下
+            // 玩家开着流动玩，原来等于每帧白扫一遍全场（10×20×10 就是两千格）。
+            // 有任一开关关着时照旧全扫，固化语义不变。
+            if (GameSettings.WaterFlows && GameSettings.LavaFlows
+                && GameSettings.AcidFlows && GameSettings.FuelFlows)
+                return false;
+
             bool any = false;
             for (int y = 0; y < _sy; y++)
             {

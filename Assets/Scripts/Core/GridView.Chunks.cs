@@ -67,6 +67,11 @@ namespace MinecraftTetris
             return false;
         }
 
+        // 每格的 MeshRenderer 缓存。SyncChunk 在落定 / 移动 / 刷新路径上被高频调用，
+        // GetComponent 是 native 调用，安卓上一次几百纳秒，乘上每帧的调用数就出来了。
+        // 格子对象建好就不再换组件，缓存一次即可（Setup 时随 _cells 一起重建）。
+        MeshRenderer[,,] _cellRend;
+
         void SyncChunk(int x, int y, int z)
         {
             if (_chunks == null) return;
@@ -74,7 +79,16 @@ namespace MinecraftTetris
             bool solid = id > 0 && _tiles[id-1] != null && !_queued[x,y,z]
                 && !_flashing[x,y,z] && (_focusZ < 0 || z == _focusZ);
             GameObject cell = _cells[x,y,z];
-            if (cell != null) cell.GetComponent<MeshRenderer>().enabled = !solid;
+            if (cell != null)
+            {
+                MeshRenderer mr = _cellRend[x,y,z];
+                if (mr == null)
+                {
+                    mr = cell.GetComponent<MeshRenderer>();
+                    _cellRend[x,y,z] = mr;
+                }
+                if (mr != null && mr.enabled == solid) mr.enabled = !solid;
+            }
             if (solid == _solid[x,y,z]) return;
             _solid[x,y,z] = solid;
             DirtyAt(x,y,z);

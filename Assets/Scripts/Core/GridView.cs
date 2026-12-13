@@ -168,6 +168,7 @@ namespace MinecraftTetris
             Grid = grid;
             _shownCells = _ghostShape = null;
             _cells = new GameObject[grid.SizeX, grid.SizeY, grid.SizeZ];
+            _cellRend = new MeshRenderer[grid.SizeX, grid.SizeY, grid.SizeZ];
             _cellMat = new int[grid.SizeX, grid.SizeY, grid.SizeZ];
             _cellVisual = new Vector3[grid.SizeX, grid.SizeY, grid.SizeZ];
             _moving.Clear();
@@ -282,8 +283,13 @@ namespace MinecraftTetris
 
             long __t0 = PerfCounters.Now;
             float k = 1f - Mathf.Exp(-Smooth * Time.deltaTime);
-            _fireTime += Time.deltaTime;
-            UpdateFireFrame();
+            // 火苗动画只在真有格子烧着时推进：没火也每帧 SetTextureScale/Offset
+            // 是白写材质常量缓冲，还平白多一趟材质脏标记。
+            if (Fire.BurningCells.Count > 0)
+            {
+                _fireTime += Time.deltaTime;
+                UpdateFireFrame();
+            }
 
             for (int i = _moving.Count - 1; i >= 0; --i)
             {
