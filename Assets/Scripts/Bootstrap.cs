@@ -164,6 +164,7 @@ namespace MinecraftTetris
                 // 关掉 vsync，改成自己锁帧。VSync 开着时 targetFrameRate 是被忽略的，
                 // 只能听屏幕的；关掉之后帧率才由我们说了算。
                 QualitySettings.vSyncCount = 0;
+                QualitySettings.antiAliasing = 0;
 
                 // 刷新率取两个来源里**大的那个**。
                 // 2022.2 的 refreshRateRatio 是浮点、更准，但安卓上它报的是「当前显示模式」
@@ -177,16 +178,10 @@ namespace MinecraftTetris
                 if (hzF < 1f)
                     hzF = 60f;
                 int hz = Mathf.RoundToInt(hzF);
-                if (hz < 60) hz = 60;
-                if (hz > 120) hz = 120;
-
-                Application.targetFrameRate = hz;
-                Debug.Log("[mobile] 屏幕 " + hzF.ToString("0") + "Hz → 目标 " + hz
-                          + "fps，vsync=" + QualitySettings.vSyncCount
-                          + "，画质档=" + QualitySettings.names[QualitySettings.GetQualityLevel()]);
+                if (hz < 30 || hz > 360) hz = 60;
+                Debug.Log("[mobile] 屏幕 " + hz + "Hz，画质档=" + QualitySettings.names[QualitySettings.GetQualityLevel()]);
                 Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
-                // 跑不满就往下降一档（120 → 90 → 60 → 45），见 FramePacer
                 FramePacer pacer = gameObject.AddComponent<FramePacer>();
                 pacer.Setup(hz);
 
@@ -448,7 +443,10 @@ namespace MinecraftTetris
                     _loop.HardDrop();
             }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-gameover") >= 0)
+            {
                 _forceGameOverAt = 1.5f;
+                _hud.PreviewGameOver = true;
+            }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-sandtest") >= 0)
                 RunSandTest();
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-reacttest") >= 0)
@@ -757,7 +755,8 @@ namespace MinecraftTetris
 
             if (_loop.GameOver)
             {
-                GameSave.Clear();
+                if (!_hud.PreviewGameOver)
+                    GameSave.Clear();
                 if (_view != null)
                     _view.HideGhost();   // 都结束了还指着落点没意义，而且会一直亮在那儿
                 if (Input.GetKeyDown(KeyCode.R))
@@ -1192,7 +1191,32 @@ namespace MinecraftTetris
             string name = System.IO.Path.GetFileNameWithoutExtension(fileName)
                           + "_" + System.DateTime.Now.ToString("MMdd_HHmmss") + ".png";
             string path = System.IO.Path.Combine(ShotDir(), name);
-            ScreenCapture.CaptureScreenshot(path);
+            // 批处理没有可读的窗口帧缓冲。直接渲染棋盘，便于离线检查贴图。
+            if (Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null
+                && _mainCam != null && _title != null && !_title.Visible && !_splashActive)
+            {
+                var oldTarget = _mainCam.targetTexture;
+                var oldActive = RenderTexture.active;
+                var target = RenderTexture.GetTemporary(_mainCam.pixelWidth, _mainCam.pixelHeight, 24);
+                var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+                try
+                {
+                    _mainCam.targetTexture = target;
+                    _mainCam.Render();
+                    RenderTexture.active = target;
+                    frame.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                    System.IO.File.WriteAllBytes(path, frame.EncodeToPNG());
+                }
+                finally
+                {
+                    _mainCam.targetTexture = oldTarget;
+                    RenderTexture.active = oldActive;
+                    RenderTexture.ReleaseTemporary(target);
+                    Destroy(frame);
+                }
+            }
+            else
+                ScreenCapture.CaptureScreenshot(path);
             Debug.Log("[MinecraftTetris] 截图: " + path);
         }
 
@@ -1243,6 +1267,7 @@ namespace MinecraftTetris
             if (_title != null)
                 _title.Show(false);
             SetHudHidden(false);
+            if (_hud != null) _hud.RevealBoard();
             GameSave.Save(_loop);
         }
 
@@ -1273,6 +1298,7 @@ namespace MinecraftTetris
             if (_title != null)
                 _title.Show(false);
             SetHudHidden(false);
+            if (_hud != null) _hud.RevealBoard();
             GameSave.Save(_loop);
         }
 
@@ -2607,6 +2633,11 @@ namespace MinecraftTetris
                 _bgCam.allowMSAA = false;
             }
             // 预览层只给「下一个」相机渲染，主相机不画；建造台同理，它有自己的相机
+            if (MobileMode.Enabled)
+            {
+                cam.allowMSAA = false;
+                cam.allowHDR = false;
+            }
             cam.cullingMask &= ~(1 << NextPreview.PreviewLayer);
             cam.cullingMask &= ~(1 << MoldWorkbench.WorkLayer);
 

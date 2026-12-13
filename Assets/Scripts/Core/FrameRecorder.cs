@@ -56,7 +56,10 @@ namespace MinecraftTetris
             // 窗口按录制分辨率来。窗口比屏幕大也没关系：渲染缓冲是整窗大小，
             // 被屏幕裁掉的那部分只是看不见，帧缓冲里是全的。
             Vector2Int size = ReadSize(argv, "-recordsize", new Vector2Int(1920, 1080));
-            Screen.SetResolution(size.x, size.y, false);
+            // 嵌入窗口由宿主控制大小。重复切换分辨率可能导致 DX11 交换链失效。
+            if (System.Array.IndexOf(argv, "-parentHWND") < 0 &&
+                (Screen.width != size.x || Screen.height != size.y || Screen.fullScreen))
+                Screen.SetResolution(size.x, size.y, false);
             return rec;
         }
 
