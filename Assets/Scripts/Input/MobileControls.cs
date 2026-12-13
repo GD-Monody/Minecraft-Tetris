@@ -713,7 +713,8 @@ namespace MinecraftTetris
 
         void DrawControls()
         {
-            if (!Visible || !UiSkin.WorthDrawing())
+            // 输入在 Read 中独立处理，固定坐标的触控图形不需要 Layout 或鼠标事件。
+            if (!Visible || Event.current.type != EventType.Repaint)
                 return;
 
             UiSkin.Apply();

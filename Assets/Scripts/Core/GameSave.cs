@@ -41,6 +41,7 @@ namespace MinecraftTetris
 
         public static void Clear()
         {
+            if (!PlayerPrefs.HasKey(Key)) return;
             PlayerPrefs.DeleteKey(Key);
             PlayerPrefs.Save();
         }
