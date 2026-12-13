@@ -1,23 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-SUBSTRATA 正式材质生成器 —— 颗粒法 v3 推广到全表。
-
-和实验版（build_grain_atlas.py）的差别：
-    · 覆盖全部 54 个方块（和 blocks.json 的方块表一一对应）；
-    · 每块顶/侧/底三面，侧面竖拉、底面压暗；草方块三面用三套调色板；
-    · 机制块保留招牌笔触（浪脊/熔线/气泡/油膜/斜纹/编织/叶脉/树皮/年轮）；
-    · 12 个染色纸由程序从色相环生成调色板（暗部统一偏冷，不会发灰）；
-    · 同步导出 blocks.json（id/中文名/机制标签），图集和方块表永远同源。
-
-用法：
-    py -3 tools/build_substrata_atlas.py
-产物：
-    Assets/Art/AtlasSubstrata/atlas.png   18 列 x 9 行，每格 16px + 1px padding
-    Assets/Art/AtlasSubstrata/blocks.json / blocks.txt
-    Logs/substrata_preview.png            每块侧面的总览
-    Logs/substrata_wall.png               拼成立体墙
-"""
+"""Build the 32px Substrata atlas, runtime copy, catalog and previews."""
+import numpy as np
+if __package__:
+    from .substrata_materials import finish
+else:
+    from substrata_materials import finish
 
 import colorsys
 import json
@@ -26,7 +14,8 @@ import os
 import random
 from PIL import Image
 
-T = 16
+T = 16  # stamp grid
+SIZE = 32
 PAD = 1
 COLS = 18
 
@@ -915,7 +904,7 @@ def make_face(spec, which, salt):
 
 
 def build():
-    cell = T + PAD * 2
+    cell = SIZE + PAD * 2
     total = len(BLOCKS) * 3
     rows = (total + COLS - 1) // COLS
     atlas = Image.new("RGBA", (COLS * cell, rows * cell), (0, 0, 0, 0))
@@ -925,19 +914,21 @@ def build():
         faces = []
         for f, which in enumerate(("top", "side", "bottom")):
             im = make_face(spec, which, 900 + bi * 10 + f)
-            atlas.paste(im, ((idx % COLS) * cell + PAD, (idx // COLS) * cell + PAD))
+            im = finish(spec, f, bi, im)
+            padded = np.pad(np.asarray(im), ((PAD,PAD),(PAD,PAD),(0,0)), mode="edge")
+            atlas.paste(Image.fromarray(padded), ((idx % COLS) * cell, (idx // COLS) * cell))
             faces.append(im)
             idx += 1
         tiles[spec["name"]] = faces
     return atlas, tiles, idx
 
 
-def preview(tiles, scale=5):
+def preview(tiles, scale=3):
     gap = 8
     cols = 9
     names = [b["name"] for b in BLOCKS]
     rows = (len(names) + cols - 1) // cols
-    fw = T * scale
+    fw = SIZE * scale
     w = gap + cols * (fw + gap)
     h = gap + rows * (fw + gap)
     sheet = Image.new("RGB", (w, h), (26, 24, 28))
@@ -950,23 +941,43 @@ def preview(tiles, scale=5):
     return sheet
 
 
+def cubes(tiles):
+    """Orthographic preview with two different side lights."""
+    sheet = Image.new("RGB", (11*112+16, 7*118+16), "#171c29")
+    y, x = np.indices((96,96))
+    u, v = x/48, y/48
+    for i, (top, side, _) in enumerate(tiles.values()):
+        cube = np.zeros((96,96,4), dtype=np.uint8)
+        for face, a, b, light in [
+            (top, v+u/2-.5, v-u/2+.5, 1.06),
+            (side, u, v-u/2-.5, .94),
+            (side, u-1, v+u/2-1.5, .72),
+        ]:
+            use = (a>=0)&(a<1)&(b>=0)&(b<1)
+            pixels = np.asarray(face)[(b[use]*SIZE).astype(int),(a[use]*SIZE).astype(int)]
+            cube[use] = np.clip(pixels*[light,light,light,1],0,255)
+        tile = Image.fromarray(cube)
+        sheet.paste(tile,(16+i%11*112,18+i//11*118),tile)
+    return sheet
+
+
 def wall(tiles, layout):
-    DX, DY = 5, 5
+    DX, DY = 10, 10
     cols = len(layout[0])
-    w = cols * T + DX + 12
-    h = len(layout) * (T + DY) + 12
+    w = cols * SIZE + DX + 12
+    h = len(layout) * (SIZE + DY) + 12
     sheet = Image.new("RGB", (w, h), (26, 24, 28))
     for row in range(len(layout) - 1, -1, -1):
         for col in range(cols):
             name = layout[row][col]
             faces = tiles.get(name) or tiles["stone"]
             top, side, bottom = faces
-            x = 6 + col * T
-            y = 6 + row * (T + DY)
-            t2 = top.resize((T, DY), Image.LANCZOS)
-            s2 = side.resize((DX, T + DY), Image.LANCZOS)
+            x = 6 + col * SIZE
+            y = 6 + row * (SIZE + DY)
+            t2 = top.resize((SIZE, DY), Image.LANCZOS)
+            s2 = side.resize((DX, SIZE + DY), Image.LANCZOS)
             sheet.paste(t2, (x, y), t2)
-            sheet.paste(s2, (x + T, y + DY), s2)
+            sheet.paste(s2, (x + SIZE, y + DY), s2)
             sheet.paste(side, (x, y + DY), side)
     return sheet
 
@@ -978,7 +989,7 @@ def emit_csharp(out_dir, faces_by_block):
         0=Up(顶) 1=Down(底) 2=North 3=South 4=East 5=West（四面墙共用侧面）
     """
     cols, rows = COLS, (len(BLOCKS) * 3 + COLS - 1) // COLS
-    cell = T + PAD * 2
+    cell = SIZE + PAD * 2
     lines = []
     lines.append("// 由 tools/build_substrata_atlas.py 自动生成，不要手改。")
     lines.append("namespace MinecraftTetris")
@@ -988,8 +999,8 @@ def emit_csharp(out_dir, faces_by_block):
     lines.append("        public const int AtlasColumns = %d;" % cols)
     lines.append("        public const int AtlasRows = %d;" % rows)
     lines.append("        public const int TilePadding = %d;" % PAD)
-    lines.append("        public const int TilePixels = %d;" % T)
-    lines.append("        public const int CellPixels = %d;" % (T + PAD * 2))
+    lines.append("        public const int TilePixels = %d;" % SIZE)
+    lines.append("        public const int CellPixels = %d;" % (SIZE + PAD * 2))
     lines.append("")
     lines.append("        public static readonly string[] Names =")
     lines.append("        {")
@@ -1039,7 +1050,7 @@ def emit_csharp(out_dir, faces_by_block):
         is_t = 0
         is_c = 0
         for im in imgs:
-            alphas = [p[3] for p in im.getdata()]
+            alphas = im.getchannel("A").getextrema()
             if min(alphas) < 200:
                 is_t = 1
             if min(alphas) < 120 and max(alphas) > 200:
@@ -1070,6 +1081,7 @@ if __name__ == "__main__":
 
     atlas, tiles, total = build()
     atlas.save(os.path.join(out_dir, "atlas.png"))
+    atlas.save(os.path.join(root, "Assets", "Resources", "atlas.png"))
     emit_csharp(out_dir, tiles)
 
     table = []
@@ -1092,4 +1104,5 @@ if __name__ == "__main__":
         ["water", "water", "fuel", "fuel", "acid", "acid", "lava", "lava", "glow"],
     ]
     wall(tiles, WALL).save(os.path.join(root, "Logs", "substrata_wall.png"))
+    cubes(tiles).save(os.path.join(root, "Logs", "substrata_cubes.png"))
     print("图集 %dx%d，%d 块 x 3 面 = %d 张" % (atlas.width, atlas.height, len(BLOCKS), total))

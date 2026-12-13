@@ -6,8 +6,8 @@ namespace MinecraftTetris
         public const int AtlasColumns = 18;
         public const int AtlasRows = 13;
         public const int TilePadding = 1;
-        public const int TilePixels = 16;
-        public const int CellPixels = 18;
+        public const int TilePixels = 32;
+        public const int CellPixels = 34;
 
         public static readonly string[] Names =
         {
