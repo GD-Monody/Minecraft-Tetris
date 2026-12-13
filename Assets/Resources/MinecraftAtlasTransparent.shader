@@ -7,6 +7,8 @@ Shader "MinecraftTetris/AtlasTransparent"
     SubShader
     {
         Tags { "RenderType" = "Transparent" "Queue" = "Transparent" }
+        // 这里保持双面：GridFrame 的玻璃围挡是单张面片，从场内看到的是背面，
+        // 剔掉的话罩子会整个消失。玻璃方块数量少，双面代价可接受。
         Cull Off
         ZWrite Off
         Blend SrcAlpha OneMinusSrcAlpha

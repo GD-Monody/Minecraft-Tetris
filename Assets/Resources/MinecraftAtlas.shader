@@ -7,7 +7,10 @@ Shader "MinecraftTetris/Atlas"
     SubShader
     {
         Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
-        Cull Off
+        // 背面剔除必须开：手机 GPU（TBDR）靠它做隐面剔除（HSR），
+        // Cull Off 会把 HSR 整个关掉，堆叠深处被挡住的方块也逐像素画一遍，
+        // 堆得越高越卡。BlockMesh 的六个面绕序都是朝外的，剔背面不丢面。
+        Cull Back
         Pass
         {
             CGPROGRAM
