@@ -1,18 +1,9 @@
-﻿using UnityEditor;
+using UnityEditor;
 using UnityEngine;
 
 namespace MinecraftTetris.EditorTools
 {
-    /// <summary>
-    /// 强制 Assets/Resources/Music 下的 ogg 按「流式播放」导入。
-    ///
-    /// 默认导入是 DecompressOnLoad：一开场就把整首歌解码成 PCM 塞进内存，
-    /// 一首 3 分钟的曲子大概 30 MB，十几首一起加载直接把内存吃光。
-    /// Streaming 只把压缩数据放在内存里、边播边解码，代价是切换时的延迟（这里本来就留了静默间隔，无感）。
-    ///
-    /// quality 压到 0.7：这些曲子原版就是 Vorbis，再高只是白白变大。
-    /// preloadAudioData = false 让资源在真正要播之前才加载。
-    /// </summary>
+    /// <summary>保留立体声。WebGL 使用较低的码率，桌面和安卓保留 44.1 kHz。</summary>
     public class AudioImportSettings : AssetPostprocessor
     {
         /// <summary>
@@ -50,21 +41,17 @@ namespace MinecraftTetris.EditorTools
             // 实测 SetOverrideSampleSettings(WebGL, …) 没有落到 .meta 里
             // （platformSettingOverrides 一直是空的），于是网页版一直在用默认的
             // Streaming —— 浏览器不支持流式播放，等于没声音；顺带质量也一直按 0.7 算。
-            // 统一改成「压缩进内存 + 0.35 + 单声道」，两端一致，包体也小一截。
             AudioImporterSampleSettings settings = importer.defaultSampleSettings;
             settings.loadType = AudioClipLoadType.CompressedInMemory;
             settings.compressionFormat = AudioCompressionFormat.Vorbis;
             settings.quality = WebGLMusicQuality;
-            // 背景音乐降到 22.05 kHz：这叫「田园风」的曲子本来就没有高频细节，
-            // 砍掉一半采样点听不出来，体积再省一半
             settings.sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate;
             settings.sampleRateOverride = 22050;
             // 2022 里 preloadAudioData 挪进了 SampleSettings（AudioImporter 上那个已过时）
             settings.preloadAudioData = false;
             importer.defaultSampleSettings = settings;
 
-            // 背景音乐单声道：立体声在这个游戏里听不出空间感，但体积直接砍一半
-            importer.forceToMono = true;
+            importer.forceToMono = false;
             importer.loadInBackground = true;
 
             // WebGL 上 Streaming 是不支持的（浏览器没法对 ogg 做随机读取），

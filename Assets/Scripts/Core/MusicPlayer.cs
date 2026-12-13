@@ -1,38 +1,24 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MinecraftTetris
 {
-    /// <summary>
-    /// 背景音乐。曲库是 MC 原版的常速曲（从本机资源里提的，见 tools/extract_music.py），
-    /// 随机播放，但不完全随机：
-    ///
-    /// - 按「洗牌袋」走，一轮里每首各放一次，听完一轮才重新洗，不会连着放同一首；
-    /// - 两首之间留一段 10~24 秒的静默——原版就是这个节奏，一直不停反而吵；
-    /// - 每首开头淡入、结尾淡出。曲子本身结尾是自然收的，但玩家中途按 Esc 暂停、
-    ///   或者从游戏退回标题（换曲库）时，硬切会有一下爆音，所以统一走淡出。
-    ///
-    /// 标题界面和游戏内用两套曲库（game_* / menu_*），切界面时换库并重新洗牌。
-    /// 音频文件按 Streaming 导入（见 Editor/AudioImportSettings.cs），不会一次解码十几首歌。
-    /// </summary>
+    /// <summary>Substrata 原创配乐由 tools/score_substrata.py 生成。菜单与局内独立洗牌。</summary>
     public class MusicPlayer : MonoBehaviour
     {
         /// <summary>总音量 0~1。0 = 静音（设置里调到 0%）。</summary>
         public float Volume = 0.5f;
 
-        public float FadeIn = 2.5f;
+        public float FadeIn = 1.2f;
         public float FadeOut = 4f;
 
         /// <summary>两首之间的静默时长（秒）。</summary>
-        public float GapMin = 10f;
-        public float GapMax = 24f;
+        public float GapMin = 2f;
+        public float GapMax = 5f;
 
         // 资源名都在 Assets/Resources/Music/ 下，一律 ASCII（中文路径打包会出编码问题）
         public static readonly string[] GameTrackPaths =
         {
-            // 2026-12-01 重新排过一遍：01–04 是留下来的 CC0 曲库，05–15 是自己用谱面引擎
-            // 做的（钢琴 Salamander + 弦乐 VSCO 采样，分轨混音）。编号连续，改名时记得
-            // 同步这里的路径 —— 清单和文件名一一对应，多一个少一个都会「缺音频」。
             "Music/substrata_01", "Music/substrata_02", "Music/substrata_03",
             "Music/substrata_04", "Music/substrata_05", "Music/substrata_06",
             "Music/substrata_07", "Music/substrata_08", "Music/substrata_09",
@@ -40,11 +26,8 @@ namespace MinecraftTetris
             "Music/substrata_13", "Music/substrata_14", "Music/substrata_15",
         };
 
-        // 菜单曲目前只有一首（CC0 曲库里够长又合适的就这一首），
-        // 随机池只有一首时效果等同单曲循环，换素材时往这里加即可。
         public static readonly string[] MenuTrackPaths =
         {
-            // menu_02（谱面引擎做的）2026-12-01 试听后也没留下，回到 CC0 这首
             "Music/menu_01",
         };
 
@@ -59,6 +42,7 @@ namespace MinecraftTetris
         bool _paused;
         bool _stopping;
         float _stopTimer;
+        float _stopVolume;
         AudioClip _lastPlayed;
 
         /// <summary>当前这首还剩多久放完（调试 / 自检用）。</summary>
@@ -119,6 +103,7 @@ namespace MinecraftTetris
             // 正在放的话先淡出，别硬切
             if (_src != null && _src.isPlaying)
             {
+                _stopVolume = _src.volume;
                 _stopping = true;
                 _stopTimer = Mathf.Min(1.6f, FadeOut);
             }
@@ -168,13 +153,13 @@ namespace MinecraftTetris
             {
                 _stopTimer -= dt;
                 float k = Mathf.Clamp01(_stopTimer / Mathf.Max(0.01f, Mathf.Min(1.6f, FadeOut)));
-                _src.volume = Volume * k;
+                _src.volume = Mathf.Min(Volume, _stopVolume) * k;
                 if (_stopTimer <= 0f || !_src.isPlaying)
                 {
                     _src.Stop();
                     _stopping = false;
                     _src.volume = 0f;
-                    _gapTimer = 1.6f;
+                    _gapTimer = 0.35f;
                 }
                 return;
             }
