@@ -128,7 +128,7 @@ def main():
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(OUT_DIR, exist_ok=True)
 
-    card_in = make_card("card_intro", "层落", "三维体素下落解谜",
+    card_in = make_card("card_intro", "层落", "立体下落方块解谜",
                         ["SUBSTRATA", "202511040287  鲍文凯   计算机 25-6"])
     card_out = make_card("card_outro", "层落", "一层层往下挖的方块解谜",
                          ["课程：虚拟现实导论　指导教师：刘宇涵",
