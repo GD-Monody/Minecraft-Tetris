@@ -71,6 +71,37 @@ namespace MinecraftTetris.EditorTools
             view.RefreshAll();
             Check(view,0,0,1);
             Object.DestroyImmediate(view.gameObject);
+
+            // 地台网格的绕序校验：Cull Back 之后法线必须朝外，否则正面/顶面被剔掉
+            // （真机踩过：底座缺了一块）。逐三角形算法线与「面中心 - 盒中心」点积，
+            // 朝外为正。AddBox 的六个面都该过。
+            var frameGo = new GameObject("FrameCheck");
+            var frame = frameGo.AddComponent<GridFrame>();
+            frame.Build(10, 20, 1);
+            var floor = frameGo.transform.Find("FrameFloor");
+            if (floor == null) throw new System.Exception("FrameFloor missing");
+            var fm = floor.GetComponent<MeshFilter>().sharedMesh;
+            Vector3[] fv = fm.vertices;
+            int[] ft = fm.triangles;
+            // 地台是 10 个整格小盒沿 x 排开（y=-1，z 从 -0.64 到 0.36）。
+            // 面是轴对齐的：法线主轴分量最大。所属小盒的 x 取「面 x 沿法线 x 反方向
+            // 退半格再取整」——端面正好落在两格边界上，直接 Round 会归错盒子。
+            // 法线必须背离盒心（点积 > 0），否则 Cull Back 会把这个面剔掉。
+            int bad = 0;
+            for (int i = 0; i < ft.Length; i += 3)
+            {
+                Vector3 a = fv[ft[i]], b = fv[ft[i+1]], c = fv[ft[i+2]];
+                Vector3 n = Vector3.Cross(b - a, c - a);
+                Vector3 mid = (a + b + c) / 3f;
+                float nx = Mathf.Abs(n.x) >= Mathf.Abs(n.y) && Mathf.Abs(n.x) >= Mathf.Abs(n.z)
+                    ? Mathf.Sign(n.x) : 0f;
+                float boxX = Mathf.Round(mid.x - nx * 0.5f);
+                Vector3 boxCenter = new Vector3(boxX, -1f, -0.14f);
+                if (Vector3.Dot(n, mid - boxCenter) <= 0f) bad++;
+            }
+            Object.DestroyImmediate(frameGo);
+            if (bad > 0) throw new System.Exception("FrameFloor inward triangles: " + bad);
+            Debug.Log("[density] frame floor winding OK (" + ft.Length / 3 + " tris)");
             Debug.Log("[density] PASS");
         }
     }
