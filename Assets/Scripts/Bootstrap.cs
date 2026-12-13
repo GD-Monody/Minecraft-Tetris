@@ -2651,14 +2651,10 @@ namespace MinecraftTetris
                 rs.Cam = cam;
                 // 起步 1.0 = 不降采样，原生像素。实测 0.75 时 GPU 3.9ms、帧率稳 90，
                 // 满分辨率按像素量折算约 7ms，仍在 11.1ms 预算内，没必要糊。
-                // 真跑不动时 FramePacer 会降档，比例跟着回到 0.85（那时才重新走缓冲）。
+                // 不再把 RenderScale 接到 FramePacer：降帧率时连带改分辨率会重建
+                // RenderTexture（GPU 同步点），升降档振荡时表现为周期性顿挫。
                 rs.Base = 1f;
                 rs.Scale = rs.Base;
-
-                // 帧率掉档时一起把 3D 画粗一点（见 FramePacer.ApplyRenderLevel）
-                FramePacer pacer = GetComponent<FramePacer>();
-                if (pacer != null)
-                    pacer.Render = rs;
             }
 
             CameraRig rig = cam.GetComponent<CameraRig>();
