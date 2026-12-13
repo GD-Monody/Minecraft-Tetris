@@ -42,6 +42,20 @@ namespace MinecraftTetris
         int _taps;
         readonly FrameTiming[] _timings = new FrameTiming[1];
 
+        // ── 空等探针 ────────────────────────────────────────────────
+        // 「CPU 67ms / 其余 65ms」不能直接读成耗时：targetFrameRate 的锁帧等待、
+        // 呈现队列的阻塞全都算在 CPU 帧时间里。要分清「真干活」和「空等」，
+        // 得量出一帧里脚本段之外的引擎时间在等什么：
+        //   脚本尾（LastUpdate 后）→ 渲染完（EndOfFrame）之间隔了多久 = 渲染提交+呈现等待；
+        //   上一帧 EndOfFrame → 这一帧第一支 Update 之间隔了多久 = 锁帧空转。
+        // 两段都大 → 在等（节流/呈现），两段都小但帧间隔大 → 引擎内部真有活。
+        float _tailGapMs, _tailGapSum;   // Update 尾 → EndOfFrame
+        float _headGapMs, _headGapSum;   // 上帧 EndOfFrame → 本帧 Update 头
+        long _updateEndStamp;            // 本帧最后一支 Update 结束的时刻
+        long _eofStamp;                  // 上一帧 EndOfFrame 的时刻
+        bool _sawUpdate;
+        int _probeSamples;
+
         GUIStyle _style;
         readonly StringBuilder _sb = new StringBuilder(160);
 
@@ -56,6 +70,15 @@ namespace MinecraftTetris
         {
             if (!Enabled)
                 return;
+
+            // 空等探针：本帧第一支 Update 距上一帧 EndOfFrame 的间隔。
+            // PerfOverlay 挂在 Bootstrap 上、执行顺序默认，这里量的是「帧头等待」的近似
+            // （别的脚本 Update 排在前面时它们的耗时也会计进来，但那些已单独计时，可对照）。
+            if (_eofStamp != 0)
+            {
+                _headGapSum += (float)PerfCounters.Ms(_eofStamp);
+                _probeSamples++;
+            }
 
             float dt = Time.unscaledDeltaTime;
             _frames++;
@@ -101,6 +124,14 @@ namespace MinecraftTetris
                 _cpuSum = 0f;
                 _timingSamples = 0;
 
+                if (_probeSamples > 0)
+                {
+                    _headGapMs = _headGapSum / _probeSamples;
+                    _tailGapMs = _tailGapSum / _probeSamples;
+                }
+                _headGapSum = _tailGapSum = 0f;
+                _probeSamples = 0;
+
                 // 屏幕刷新率 vs 我们锁的目标帧率：90Hz 屏锁 60 会退成 45，这个对照一眼能看出来
                 _hzInfo = "屏" + Mathf.RoundToInt(Screen.currentResolution.refreshRate)
                           + " / 目标" + Application.targetFrameRate;
@@ -108,6 +139,39 @@ namespace MinecraftTetris
                 _frames = 0;
                 _slow = 0;
                 _elapsed = 0f;
+            }
+        }
+
+        // 所有 Update / LateUpdate 都跑完之后：记下脚本段的收尾时刻。
+        // 到 EndOfFrame 之间的间隔就是「渲染提交 + 呈现 + 锁帧」在脚本之外的等待。
+        // 协程只启动一次、常驻循环：每帧 StartCoroutine 会白分配一个协程对象。
+        void Start()
+        {
+            StartCoroutine(EndOfFrameProbe());
+        }
+
+        void LateUpdate()
+        {
+            if (!Enabled)
+                return;
+            _updateEndStamp = PerfCounters.Now;
+            _sawUpdate = true;
+        }
+
+        System.Collections.IEnumerator EndOfFrameProbe()
+        {
+            var eof = new WaitForEndOfFrame();
+            while (true)
+            {
+                yield return eof;
+                if (!Enabled)
+                    continue;
+                if (_sawUpdate)
+                {
+                    _tailGapSum += (float)PerfCounters.Ms(_updateEndStamp);
+                    _sawUpdate = false;
+                }
+                _eofStamp = PerfCounters.Now;
             }
         }
 
@@ -148,10 +212,17 @@ namespace MinecraftTetris
                .Append("有效 ").Append((_loop + _view + _hud + _ctl + _map).ToString("0.0"))
                .Append("  GPU ").Append(_gpuMs.ToString("0.0"))
                .Append("  CPU ").Append(_cpuMs.ToString("0.0"))
-               .Append("  ").Append(Screen.width).Append('×').Append(Screen.height);
+               .Append("  ").Append(Screen.width).Append('×').Append(Screen.height)
+               .Append('\n')
+               // 空等探针：头 = 上帧收尾到本帧脚本开跑（锁帧空转），
+               // 尾 = 脚本收尾到帧结束（渲染提交+呈现等待）。两段加起来 ≈「其余」里的等待部分。
+               .Append("等待: 头 ").Append(_headGapMs.ToString("0.0"))
+               .Append("  尾 ").Append(_tailGapMs.ToString("0.0"))
+               .Append("  vsync ").Append(QualitySettings.vSyncCount)
+               .Append("  节流 ").Append(Application.targetFrameRate);
 
             float w = Mathf.Min(Screen.width * 0.98f, fs * 40f);
-            float h = fs * 3.9f;
+            float h = fs * 4.9f;   // 四行：加了空等探针那一行
             // 手机上往下让开顶部统计条（分数 / 撤销 / 暂停）：角标是后挂的，
             // 画在统计条下面，不然第一行的 fps 正好被分数面板压住。
             float top = MobileMode.Enabled
