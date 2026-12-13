@@ -162,13 +162,15 @@ namespace MinecraftTetris
         Texture2D _btnHover;
         Texture2D _btnActive;
 
-        // 标题页专用的一套深色按钮贴图。为什么不直接给白贴图乘 GUI.color：
-        // IMGUI 的 GUI.color 会调制「包括文字在内」的所有绘制，乘深色之后
-        // 按钮上的字也一起变暗了（试过，字几乎看不见）。所以单独做深色底。
-        Texture2D _darkBtnNormal;
-        Texture2D _darkBtnHover;
-        Texture2D _darkBtnActive;
-        GUIStyle _menuBtnDark;
+        readonly Vista _vista = new Vista();
+        readonly float[] _hover = new float[6];
+        Rect _panelBounds;
+
+        void OnDestroy()
+        {
+            _vista.Clear();
+            ReleaseStyles();
+        }
 
         SettingsPage _page = SettingsPage.Main;
         int _capturingAction = -1;
@@ -225,7 +227,7 @@ namespace MinecraftTetris
         const float SettingsWideH = 400f;
 
         /// <summary>页面切换动画的时长（秒）。</summary>
-        const float PageMotionTime = 0.20f;
+        const float PageMotionTime = 0.28f;
 
         /// <summary>当前页面的进入动画计时，切页 / 开合设置面板时归零。</summary>
         float _pageT = 99f;
@@ -295,11 +297,11 @@ namespace MinecraftTetris
         SettingsPage _pageSeen = SettingsPage.Main;
         bool _settingsSeen;
 
-        const float TitleStart = 0.85f;
+        const float TitleStart = 0.12f;
         const float CharDelay = 0.055f;
         const float CharFall = 0.5f;
-        const float SubStart = 2.35f;
-        const float BtnStart = 2.8f;
+        const float SubStart = 0.54f;
+        const float BtnStart = 0.70f;
 
         static readonly GameAction[] AllActions =
         {
@@ -366,8 +368,23 @@ namespace MinecraftTetris
             return text;
         }
 
+        bool ActionButton(Rect r, string label, int size, bool primary, float hover)
+        {
+            bool allowed = Tutorial.Allows(label);
+            if (PixelUi.Button(r,label,size,primary,allowed ? hover : 0,allowed))
+                return true;
+            if (!allowed)
+            {
+                DrawRect(r, new Color(.08f,.10f,.18f,.48f));
+                LockedClick(r);
+            }
+            return false;
+        }
+
         bool TutBtn(Rect r, string label, GUIStyle style)
         {
+            if (style == _btnBig && r.width >= r.height*2.4f && _page != SettingsPage.Guide)
+                return ActionButton(r,label,style.fontSize,false,r.Contains(Event.current.mousePosition) ? 1 : 0);
             if (Tutorial.Allows(label))
                 return GUI.Button(r, label, style);
 
@@ -468,7 +485,7 @@ namespace MinecraftTetris
         void Update()
         {
             if (Visible)
-                _t += Time.deltaTime;
+                _t += Time.unscaledDeltaTime;
 
             // 标题页 / 设置面板在前台时，触摸是在滚列表、点按钮，不该同时转场地
             CameraRig.BlockInput = Visible || ShowSettings;
@@ -535,8 +552,18 @@ namespace MinecraftTetris
                 // 关闭动画期间先把标题页画出来垫在下面，面板滑出去时露出的是它，而不是一片空白。
                 // 但从暂停面板进来的不算：那时候底下应该是暂停着的游戏，垫标题页会把它盖掉
                 //（实测关设置的一瞬间整张标题页闪出来了）。
-                if (_closing && !_fromPause)
-                    DrawTitleScreen();
+                if (!_fromPause)
+                {
+                    if (_closing)
+                    {
+                        bool enabledBefore = GUI.enabled;
+                        GUI.enabled = false;
+                        DrawTitleScreen();
+                        GUI.enabled = enabledBefore;
+                    }
+                    else
+                        DrawTitleBackdrop();
+                }
 
                 // 从暂停进来的：底下垫一层暗底。
                 // 只有关闭动画（面板正在滑走）才连「已暂停」那块板一起画 ——
@@ -569,8 +596,6 @@ namespace MinecraftTetris
         /// <summary>标题页整屏（雾化层 + 光尘 + 标题 + 按钮 + 署名）。</summary>
         void DrawTitleScreen()
         {
-            // 标题页固定深色底：下落的方块只有压在深底上才看得出来，
-            // 浅蓝底会把它们冲成一片灰白（试过，像脏点）。设置页仍跟随主题。
             DrawTitleBackdrop();
 
             DrawFallingBlocks();
@@ -743,14 +768,22 @@ namespace MinecraftTetris
 
             // 深底用浅灰蓝，浅底要压深一档才看得清
             _subStyle.normal.textColor = UiSkin.Current == UiSkin.Theme.Light
-                ? new Color(0.34f, 0.41f, 0.51f, p)
-                : new Color(0.62f, 0.70f, 0.82f, p);
+                ? new Color(0.12f, 0.24f, 0.36f, p)
+                : new Color(0.78f, 0.93f, 1f, p);
 
             // 紧贴标题下方：原来固定在 0.42H，按钮放大后会和第一颗按钮打架
             float subW = WideTitle ? Screen.width * 0.5f : Screen.width;
             float subY = WideTitle
                 ? (Screen.height - TitleHeight()) * 0.42f + TitleHeight()
                 : TitleTopY() + TitleHeight();
+            float line = Mathf.Min(subW*.14f,UiSkin.P(76));
+            float gap = UiSkin.P(85);
+            if (subW>2*(line+gap))
+            {
+                Color c = _subStyle.normal.textColor;
+                DrawRect(new Rect(subW*.5f-gap-line,subY+UiSkin.P(24),line,1),c);
+                DrawRect(new Rect(subW*.5f+gap,subY+UiSkin.P(24),line,1),c);
+            }
             GUI.Label(new Rect(0f, subY + UiSkin.P(2f), subW, UiSkin.P(44f)), "Made by Monody", _subStyle);
         }
 
@@ -801,10 +834,6 @@ namespace MinecraftTetris
             // 横屏的按钮又高又宽，按 18 号配上去字显得很小，单独放大一档
             int baseSize = WideTitle ? 21 : 18;
             int menuFont = Mathf.Max(12, Mathf.RoundToInt(UiSkin.Size(baseSize) * lay.scale));
-            _menuBtnStyle.fontSize = menuFont;
-            if (_menuBtnDark != null)
-                _menuBtnDark.fontSize = menuFont;
-
             for (int i = 0; i < n; i++)
             {
                 float ti = BtnStart + i * 0.09f;
@@ -836,10 +865,12 @@ namespace MinecraftTetris
                 GUIUtility.ScaleAroundPivot(new Vector2(sc, sc),
                     new Vector2(rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f));
 
-                GUIStyle btnStyle = UiSkin.Current == UiSkin.Theme.Light
-                    ? _menuBtnStyle                     // 浅色封面：白底深字
-                    : (_menuBtnDark ?? _menuBtnStyle);  // 深色封面：深底亮字
-                if (TutBtn(rect, items[i].Key, btnStyle))
+                if (Event.current.type == EventType.Repaint)
+                {
+                    float target = rect.Contains(Event.current.mousePosition) && !MobileMode.Enabled ? 1 : 0;
+                    _hover[i] = Mathf.MoveTowards(_hover[i],target,Time.unscaledDeltaTime*8);
+                }
+                if (ActionButton(rect,items[i].Key,menuFont,i==0,_hover[i]))
                     items[i].Value?.Invoke();
 
                 GUI.matrix = prevMat;
@@ -868,19 +899,16 @@ namespace MinecraftTetris
                 : new Color(0f, 0f, 0f, 0.72f * dim);
             DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), dimColor);
 
-            // 页面切换：从右侧轻轻滑进来一小段（34 设计像素，0.2 秒）；关闭时反向滑出去。
-            // 只挪 GUI.matrix 不动布局 —— 控件的点击判定跟着矩阵走，滑完照样点得动。
-            // 没做淡入：各页里到处 DrawRect（自己会把 GUI.color 复位成白色），
-            // 全局淡入半路就断了，滑入这一下已经够「切换感」。
             float k = Mathf.Clamp01(_pageT / PageMotionTime);
-            float ease = Mathf.SmoothStep(0f, 1f, k);
-            float offset = (1f - ease) * Pg(34f) * _pageDir;
-            if (_closing)
-                offset = Mathf.SmoothStep(0f, 1f, closeK) * Pg(34f);
-
+            float remain = _closing ? closeK*closeK : Mathf.Pow(1-k,3);
+            float offset = remain * Pg(54f) * (_closing ? 1 : _pageDir);
             Matrix4x4 matBack = GUI.matrix;
-            if (Mathf.Abs(offset) > 0.01f)
-                GUI.matrix = matBack * Matrix4x4.Translate(new Vector3(offset, 0f, 0f));
+            if (remain > .001f)
+            {
+                GUI.matrix = matBack * Matrix4x4.Translate(new Vector3(offset,0f,0f));
+                GUIUtility.ScaleAroundPivot(Vector2.one*(1-.045f*remain),
+                    new Vector2(Screen.width*.5f,Screen.height*.5f));
+            }
 
             // 离开创意工坊（或已经改完名）就把 HTML 输入浮层收掉，别让它飘在别的页面上
             if (WebGLTextInput.Active && (_page != SettingsPage.Workshop || !_renaming))
@@ -926,6 +954,7 @@ namespace MinecraftTetris
                     break;
             }
 
+            if (!_closing) PixelUi.Sweep(_panelBounds,k,_pageDir);
             GUI.matrix = matBack;
         }
 
@@ -2804,7 +2833,6 @@ namespace MinecraftTetris
                 case SettingsPage.Guide: return new Vector2(1000f, 596f);   // 取三栏里最高那一栏
                 default: return SettingsDesign;   // 设置这一族共用一个画布（切页不跳）
             }
-            return new Vector2(420f, 594f);
         }
 
         /// <summary>自检用：某一页的目标倍数。各页统一走 PageTarget，由 FitScale 在装不下时折减。</summary>
@@ -2849,14 +2877,9 @@ namespace MinecraftTetris
 
         void DrawPanel(Rect r)
         {
-            DrawRect(r, UiSkin.PanelSolid);
-            Color border = UiSkin.PanelBorder;
-            DrawRect(new Rect(r.x, r.y, r.width, 1f), border);
-            DrawRect(new Rect(r.x, r.yMax - 1f, r.width, 1f), border);
-            DrawRect(new Rect(r.x, r.y, 1f, r.height), border);
-            DrawRect(new Rect(r.xMax - 1f, r.y, 1f, r.height), border);
+            _panelBounds = r;
+            PixelUi.Panel(r,UiSkin.PanelSolid);
         }
-
 
         // ---------- 创意工坊 ----------
 
@@ -3318,7 +3341,7 @@ namespace MinecraftTetris
                 ? new Color(0.74f, 0.84f, 0.96f, 0.98f)
                 : new Color(0.10f, 0.12f, 0.15f, 0.98f));
 
-            _subStyle = MakeStyle(30, UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Normal);
+            _subStyle = MakeStyle(16, UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Normal);
             _panelTitleStyle = MakeStyle(32, UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Bold);
             _rowLabelStyle = MakeStyle(18, UiSkin.TextSecondary, TextAnchor.MiddleLeft, FontStyle.Normal);
             _hintStyle = MakeStyle(18, UiSkin.TextSecondary, TextAnchor.MiddleLeft, FontStyle.Normal);
@@ -3359,17 +3382,6 @@ namespace MinecraftTetris
             _menuBtnStyle.alignment = TextAnchor.MiddleCenter;
             _menuBtnStyle.fontSize = UiSkin.Size(18);
 
-            // 标题页深色按钮：底是深蓝灰，字是近白，悬停时略微提亮 + 偏暖
-            _darkBtnNormal = SolidTexture(new Color(0.13f, 0.16f, 0.22f, 0.94f));
-            _darkBtnHover = SolidTexture(new Color(0.19f, 0.24f, 0.32f, 0.97f));
-            _darkBtnActive = SolidTexture(new Color(0.10f, 0.13f, 0.18f, 0.96f));
-            _menuBtnDark = new GUIStyle(_menuBtnStyle);
-            _menuBtnDark.normal.background = _darkBtnNormal;
-            _menuBtnDark.hover.background = _darkBtnHover;
-            _menuBtnDark.active.background = _darkBtnActive;
-            _menuBtnDark.normal.textColor = new Color(0.90f, 0.93f, 0.98f, 1f);
-            _menuBtnDark.hover.textColor = new Color(1f, 0.96f, 0.88f, 1f);
-            _menuBtnDark.active.textColor = new Color(0.86f, 0.90f, 0.96f, 1f);
             // 「请把手机横过来」提示层的正文：居中、不折行（折了行固定 Rect 会顶破）
             _rotateHintStyle = MakeStyle(15, UiSkin.TextSecondary, TextAnchor.MiddleCenter, FontStyle.Normal);
             _rotateHintStyle.wordWrap = false;
@@ -3525,7 +3537,7 @@ namespace MinecraftTetris
                     // 初始纵向散开，否则一进标题页所有方块在同一高度、像一排
                     y = (float)rng.NextDouble() * 1.7f - 0.7f,
                     vy = 0.030f + (float)rng.NextDouble() * 0.055f,
-                    size = 0.055f + (float)rng.NextDouble() * 0.075f,
+                    size = 0.024f + (float)rng.NextDouble() * 0.042f,
                     blockId = ids[rng.Next(ids.Count)],
                     alpha = 0.22f + (float)rng.NextDouble() * 0.26f,
                     sway = (float)rng.NextDouble() * 6.28f,
@@ -3533,23 +3545,9 @@ namespace MinecraftTetris
             }
         }
 
-        /// <summary>
-        /// 标题页的底：竖向渐变。分条画是因为 IMGUI 没有渐变画笔，
-        /// 24 条一像素重叠，肉眼看不出接缝。
-        /// </summary>
         void DrawTitleBackdrop()
         {
-            int bands = 24;
-            bool light = UiSkin.Current == UiSkin.Theme.Light;
-            // 浅色封面：淡蓝灰到米白，给白天/户外用。深色是默认那一套。
-            Color top = light ? new Color(0.93f, 0.95f, 0.98f) : new Color(0.043f, 0.055f, 0.082f);
-            Color bottom = light ? new Color(0.79f, 0.85f, 0.92f) : new Color(0.086f, 0.105f, 0.145f);
-            float h = Screen.height / bands;
-            for (int i = 0; i < bands; i++)
-            {
-                Color c = Color.Lerp(top, bottom, i / (float)(bands - 1));
-                DrawRect(new Rect(0f, i * h, Screen.width, h + 1f), c);
-            }
+            _vista.Draw();
         }
 
         void DrawFallingBlocks()
@@ -3567,7 +3565,8 @@ namespace MinecraftTetris
                     return;
             }
 
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (Event.current.type != EventType.Repaint) return;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _bgT += dt;
 
             int cell = BlockCatalog.CellPixels;
@@ -3590,8 +3589,8 @@ namespace MinecraftTetris
                 Tile t = BlockCatalog.Of(b.blockId).North;
                 var uv = new Rect(
                     (t.Col * cell + pad) / texW,
-                    1f - (t.Row * cell + pad + 16f) / texH,
-                    16f / texW, 16f / texH);
+                    1f - (t.Row * cell + pad + BlockCatalog.TilePixels) / texH,
+                    BlockCatalog.TilePixels / texW, BlockCatalog.TilePixels / texH);
 
                 float size = Screen.height * b.size;
                 float px = b.x * Screen.width - size * 0.5f;
@@ -3608,7 +3607,7 @@ namespace MinecraftTetris
                 // 浅色封面上要把方块压暗：它们是亮色材质，压在浅底上等于隐形
                 bool lightBg = UiSkin.Current == UiSkin.Theme.Light;
                 float tint = lightBg ? 0.58f : 1f;
-                GUI.color = new Color(tint, tint, tint, b.alpha * (lightBg ? 1.5f : 1f));
+                GUI.color = new Color(tint, tint, tint, b.alpha * .68f);
                 GUI.DrawTextureWithTexCoords(new Rect(px, py, size, size), _bgAtlasTex, uv);
                 GUI.color = oldCol;
                 GUI.matrix = oldMat;
@@ -3619,7 +3618,8 @@ namespace MinecraftTetris
         {
             InitMotes();
 
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (Event.current.type != EventType.Repaint) return;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _moteT += dt;
 
             float w = Screen.width;

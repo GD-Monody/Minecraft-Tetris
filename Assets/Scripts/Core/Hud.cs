@@ -12,6 +12,7 @@ namespace MinecraftTetris
         public NextPreview Preview;
         public bool Paused;
         public bool Hidden;
+        public bool PreviewGameOver;
         public System.Action OnRestartClick;
         public System.Action OnResumeClick;
 
@@ -106,8 +107,50 @@ namespace MinecraftTetris
             _lastScore = 0;
         }
 
+        float _revealStart = -1;
+        float _endStart = -1;
+        bool _ended;
+        public void RevealBoard()
+        {
+            _revealStart = Time.unscaledTime;
+        }
+
+        // 中央先打开，避免遮挡新生成的方块。
+        void DrawReveal()
+        {
+            float t = (Time.unscaledTime-_revealStart)/.36f;
+            if (t>=1 || Event.current.type!=EventType.Repaint) return;
+            float h = Screen.height/14f;
+            Color baseColor = UiSkin.Light ? new Color(.78f,.91f,1) : new Color(.075f,.105f,.21f);
+            for (int i=0;i<14;i++)
+            {
+                float k = Mathf.Clamp01(t*1.35f-((i*5)%7)*.05f);
+                float w = Screen.width*.48f*(1-k)*(1-k);
+                if (w<1) continue;
+                baseColor.a = 1-k;
+                PixelUi.Fill(new Rect(0,i*h,w,h+1),baseColor);
+                PixelUi.Fill(new Rect(Screen.width-w,i*h,w,h+1),baseColor);
+                Color edge = UiSkin.Accent;
+                edge.a = 1-k;
+                PixelUi.Fill(new Rect(w,i*h,4,h+1),edge);
+                PixelUi.Fill(new Rect(Screen.width-w-4,i*h,4,h+1),edge);
+            }
+        }
+
+        float _pauseStart = -1;
+        bool _wasPaused;
         void Update()
         {
+            if (Loop != null && Loop.GameOver != _ended)
+            {
+                _ended = Loop.GameOver;
+                _endStart = Time.unscaledTime;
+            }
+            if (Paused != _wasPaused)
+            {
+                _wasPaused = Paused;
+                _pauseStart = Time.unscaledTime;
+            }
             if (Loop != null && Loop.Score != _lastScore)
             {
                 if (Loop.Score > _lastScore)
@@ -122,7 +165,7 @@ namespace MinecraftTetris
             // OnGUI 不是「一帧一次」，鼠标动一下就再来一趟，而 PlayerPrefs.Save() 是同步
             // 落盘，一趟几毫秒被放大到十几趟，正好撞在拖窗口那几秒上。这里一帧最多一次，
             // 而且攒够间隔才真写一次盘 —— 分数是一路往上涨的，每帧都写没有意义。
-            if (Loop != null && Loop.Score > _best)
+            if (!PreviewGameOver && Loop != null && Loop.Score > _best)
             {
                 _best = Loop.Score;
                 _bestDirty = true;
@@ -277,6 +320,15 @@ namespace MinecraftTetris
                 DrawNextPanel();
             }
 
+            if (!Paused && !Loop.GameOver) DrawReveal();
+            if (!Paused && Time.unscaledTime-_pauseStart < .18f)
+            {
+                float t = (Time.unscaledTime-_pauseStart)/.18f;
+                Color overlay = UiSkin.FreezeOverlay;
+                overlay.a *= (1-t)*(1-t);
+                PixelUi.Fill(new Rect(0,0,Screen.width,Screen.height),overlay);
+            }
+
             if (Paused && !Loop.GameOver)
                 DrawPausePanel();
 
@@ -298,6 +350,9 @@ namespace MinecraftTetris
             w = Mathf.Min(w, Screen.width - UiSkin.P(40f));
             float h = UiSkin.P(312f);
             var panel = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+            float k = Mathf.Clamp01((Time.unscaledTime-_endStart)/.34f);
+            Matrix4x4 saved = GUI.matrix;
+            GUIUtility.ScaleAroundPivot(Vector2.one*(1-.14f*Mathf.Pow(1-k,3)),panel.center);
             DrawPanel(panel);
 
             Text(new Rect(panel.x, panel.y + UiSkin.P(22f), panel.width, UiSkin.P(58f)),
@@ -308,17 +363,19 @@ namespace MinecraftTetris
 
             float bw = Mathf.Min(w - UiSkin.P(100f), UiSkin.P(220f));
             var btn = new Rect(panel.x + (panel.width - bw) * 0.5f, panel.y + UiSkin.P(150f), bw, UiSkin.P(46f));
-            if (GUI.Button(btn, "再来一局", _btnStyle))
+            if (PixelUi.Button(btn,"再来一局",_btnStyle.fontSize,true,btn.Contains(Event.current.mousePosition) ? 1 : 0))
             {
                 if (OnRestartClick != null)
                     OnRestartClick();
             }
             var btn2 = new Rect(panel.x + (panel.width - bw) * 0.5f, panel.y + UiSkin.P(212f), bw, UiSkin.P(46f));
-            if (GUI.Button(btn2, "退出到主界面", _btnStyle))
+            if (PixelUi.Button(btn2,"退出到主界面",_btnStyle.fontSize,false,btn2.Contains(Event.current.mousePosition) ? 1 : 0))
             {
                 if (OnQuitToTitleClick != null)
                     OnQuitToTitleClick();
             }
+            PixelUi.Sweep(panel,k,1);
+            GUI.matrix = saved;
         }
 
         /// <summary>
@@ -535,6 +592,12 @@ namespace MinecraftTetris
                 BestText(), _valueSmall, _valueSmallShadow);
 
             DrawAccentLine(panel);
+            if (_scoreFlash>0)
+            {
+                float t = Mathf.Clamp01(1-_scoreFlash/.4f);
+                PixelUi.Fill(new Rect(panel.x+1,panel.yMax-4,(panel.width-2)*t,3),
+                    Color.Lerp(FlashColor,Color.clear,t*t));
+            }
         }
 
         void DrawNextPanel()
@@ -565,7 +628,11 @@ namespace MinecraftTetris
                 return;
 
             EnsureStyles();
+            float k = Mathf.Clamp01((Time.unscaledTime-_pauseStart)/.26f);
+            Matrix4x4 saved = GUI.matrix;
             DrawPauseBlock(true);
+            PixelUi.Sweep(_pausePanel,k,1);
+            GUI.matrix = saved;
         }
 
         /// <summary>
@@ -618,6 +685,12 @@ namespace MinecraftTetris
             float w = Ps(designW);
             float h = Ps(designH);
             var panel = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+            if (interactive)
+            {
+                float k = Mathf.Clamp01((Time.unscaledTime-_pauseStart)/.26f);
+                float scaleIn = 1-.09f*Mathf.Pow(1-k,3)+.019f*Mathf.Sin(k*Mathf.PI);
+                GUIUtility.ScaleAroundPivot(Vector2.one*scaleIn,panel.center);
+            }
             _pausePanel = panel;
             DrawPanel(panel);
 
@@ -651,7 +724,7 @@ namespace MinecraftTetris
                     int col = i % 2;
                     int row = i / 2;
                     var r = new Rect(panel.x + sidePad + col * (bw + gap), top + row * (bh + gap), bw, bh);
-                    if (GUI.Button(r, labels[i], _pauseBtnBig) && acts[i] != null)
+                    if (PixelUi.Button(r,labels[i],_pauseBtnBig.fontSize,i==0,r.Contains(Event.current.mousePosition) ? 1 : 0,interactive) && acts[i] != null)
                         acts[i]();
                 }
             }
@@ -662,7 +735,7 @@ namespace MinecraftTetris
                 for (int i = 0; i < labels.Length; i++)
                 {
                     var r = new Rect(panel.x + Ps(28f), top + i * (bh + gap), bw, bh);
-                    if (GUI.Button(r, labels[i], _pauseBtnBig) && acts[i] != null)
+                    if (PixelUi.Button(r,labels[i],_pauseBtnBig.fontSize,i==0,r.Contains(Event.current.mousePosition) ? 1 : 0,interactive) && acts[i] != null)
                         acts[i]();
                 }
             }
@@ -696,20 +769,7 @@ namespace MinecraftTetris
         /// <summary>MC 风格的深色半透明面板 + 细边框。俯视图那块也用同一套，别各画一份。</summary>
         public static void DrawPanel(Rect r)
         {
-            // 面板下方稍微加一点深色投影，让面板浮在场景上面
-            GUI.color = UiSkin.Current == UiSkin.Theme.Light
-                ? new Color(0.20f, 0.30f, 0.45f, 0.10f)
-                : new Color(0f, 0f, 0f, 0.35f);
-            GUI.DrawTexture(new Rect(r.x + 2f, r.y + 3f, r.width, r.height), Texture2D.whiteTexture);
-
-            GUI.color = PanelFill;
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = PanelBorder;
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1f), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(r.x, r.y, 1f, r.height), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(r.xMax - 1f, r.y, 1f, r.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            PixelUi.Panel(r,PanelFill);
         }
 
         public static void DrawAccentLine(Rect panel)
