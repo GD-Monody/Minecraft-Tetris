@@ -301,14 +301,28 @@ namespace MinecraftTetris
             return i >= 0 && i < MechLabels.Length ? MechLabels[i] : "";
         }
 
+        // 机制开关的内存缓存。这些 getter 在每帧的 Tick 路径上被读十几次
+        // （Fluids/Fire/Melt/Tnt/Gravity 各自问一遍），PlayerPrefs.GetInt 在安卓上
+        // 每次都要过一遍 JNI 查 map，90fps 下叠起来是白烧的 CPU。
+        // 所有写入都走 SetMech / SetAllMech（全项目没有绕过它们直接写 mech.* 的地方），
+        // 写时同步缓存即可；-1 = 还没读过，第一次读时落到 PlayerPrefs。
+        static readonly int[] _mechCache = new int[MechKeys.Length];
+        static bool _mechCacheInit;
+
         public static bool Mech(MechKind kind)
         {
             int i = (int)kind;
             if (i < 0 || i >= MechKeys.Length)
                 return true;
+            if (!_mechCacheInit)
+            {
+                for (int k = 0; k < MechKeys.Length; k++)
+                    _mechCache[k] = PlayerPrefs.GetInt(MechKeys[k], 0);
+                _mechCacheInit = true;
+            }
             // 默认关：新玩家进来就是纯俄罗斯方块，机制留到「设置 → 玩法」里自己开。
             // 老玩家存过 1 的（键存在）照旧按存的走。
-            return PlayerPrefs.GetInt(MechKeys[i], 0) != 0;
+            return _mechCache[i] != 0;
         }
 
         /// <summary>
@@ -344,7 +358,11 @@ namespace MinecraftTetris
         public static void SetAllMech(bool on)
         {
             for (int i = 0; i < MechKeys.Length; i++)
+            {
                 PlayerPrefs.SetInt(MechKeys[i], on ? 1 : 0);
+                _mechCache[i] = on ? 1 : 0;
+            }
+            _mechCacheInit = true;
             PlayerPrefs.Save();
         }
 
@@ -354,6 +372,8 @@ namespace MinecraftTetris
             if (i < 0 || i >= MechKeys.Length)
                 return;
             PlayerPrefs.SetInt(MechKeys[i], on ? 1 : 0);
+            _mechCache[i] = on ? 1 : 0;
+            _mechCacheInit = true;
             PlayerPrefs.Save();
             // 机制开关不影响已经摆好的局面，也不影响池子里有什么，所以不清存档、不重建池
         }

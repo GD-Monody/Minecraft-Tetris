@@ -69,29 +69,24 @@ namespace MinecraftTetris
                 _cam = Camera.main;
 
             BlockDef def = BlockCatalog.Of(blockId);
+            Quaternion face = _cam != null ? _cam.transform.rotation : Quaternion.identity;
 
             for (int i = 0; i < count; i++)
             {
                 Particle p = Rent();
 
                 // 出生点在格子内部随机一处：原版也是先把整个方块填满再散开
-                Vector3 origin = new Vector3(
-                    x + Random.Range(0.15f, 0.85f),
-                    y + Random.Range(0.15f, 0.85f),
-                    z + Random.Range(-0.42f, 0.42f));
-
-                // 初速：朝外一点点 + 一点向上的抛离（原版拿偏移量当速度，量级就在这里）
-                Vector3 vel = new Vector3(
-                    Random.Range(-0.55f, 0.55f),
-                    Random.Range(0.2f, 1.1f),
-                    Random.Range(-0.35f, 0.35f));
-
+                // Start just beyond the front of the block so a collapsing column cannot bury the burst.
+                Vector3 origin = new Vector3(x,y,z) + face * new Vector3(
+                    Random.Range(-.43f,.43f), Random.Range(-.36f,.36f), Random.Range(-.79f,-.60f));
+                Vector3 vel = face * new Vector3(
+                    Random.Range(-1.7f,1.7f), Random.Range(.45f,2.35f), Random.Range(-.85f,-.25f));
                 SetPatchUv(p.Mesh, PickTile(def));
 
                 Transform t = p.Go.transform;
                 t.position = origin;
                 t.localScale = Vector3.one * Size;
-                t.rotation = _cam != null ? _cam.transform.rotation : Quaternion.identity;
+                t.rotation = face;
                 p.Go.SetActive(true);
                 p.Renderer.sharedMaterial = mat;
 
@@ -199,7 +194,8 @@ namespace MinecraftTetris
                 new Vector3(-0.5f, 0.5f, 0f),    // 左上
             };
             m.uv = new Vector2[4];
-            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            // The billboard copies the camera rotation. Its visible side must face local -Z.
+            m.triangles = new[] { 0, 2, 1, 0, 3, 2 };
             m.RecalculateBounds();
             return m;
         }

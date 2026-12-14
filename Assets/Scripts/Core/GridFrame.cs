@@ -326,12 +326,16 @@ namespace MinecraftTetris
             uv.Add(new Vector2(u1, v1));
             uv.Add(new Vector2(u0, v1));
 
+            // 绕序反着写：AddBox 传的四个角是「从外面看逆时针」，按 i,i+1,i+2 拼
+            // 出来的法线朝内。以前着色器 Cull Off 双面画看不出来；改 Cull Back 后
+            // 从外面看全是背面，地台正面/顶面整块被剔掉（真机反馈：底座缺了一块）。
+            // 这里统一翻转三角形绕序，让法线朝外，和 BlockMesh 的约定一致。
             t.Add(i);
+            t.Add(i + 2);
             t.Add(i + 1);
-            t.Add(i + 2);
             t.Add(i);
-            t.Add(i + 2);
             t.Add(i + 3);
+            t.Add(i + 2);
         }
 
         /// <summary>

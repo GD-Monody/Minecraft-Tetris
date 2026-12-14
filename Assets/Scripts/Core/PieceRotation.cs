@@ -69,11 +69,10 @@ namespace MinecraftTetris
         {
             get
             {
-                int code = 0;
-                // 和 FromCode 的取值顺序反过来写，保证编解码对称
-                int[] v = { X.x, Y.x, Z.x, X.y, Y.y, Z.y, X.z, Y.z, Z.z };
-                for (int i = 8; i >= 0; i--)
-                    code = code * 3 + (v[i] + 1);
+                // 低位到高位依次是三行矩阵。直接累加三进制位，避免每帧构造数组。
+                int code = 9841 + X.x + 3*Y.x + 9*Z.x
+                         + 27*X.y + 81*Y.y + 243*Z.y
+                         + 729*X.z + 2187*Y.z + 6561*Z.z;
                 return code;
             }
         }

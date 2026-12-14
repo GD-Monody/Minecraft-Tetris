@@ -46,7 +46,7 @@ def clean_env(task):
     安卓还要额外准备几样，缺一样 Gradle 就起不来：
       JAVA_HOME         走 jdk11（SDK 的 cmdline-tools 是 11 编的）
       GRADLE_USER_HOME  需要一份现成的 Gradle 缓存，否则现场下载会卡死
-      ANDROID_USER_HOME .android 不能放 C 盘（Gradle 写 keystore.lock 会被拒）
+      ANDROID_USER_HOME 优先沿用旧包的调试签名，首次构建可用工具目录
       TMP / TEMP        系统临时目录写不了时构建会莫名其妙失败
     """
     env = dict(os.environ)
@@ -59,7 +59,11 @@ def clean_env(task):
         tmp = ANDROID_TOOLS + "/tmp"
         env["JAVA_HOME"] = ANDROID_TOOLS + "/jdk11"
         env["GRADLE_USER_HOME"] = ANDROID_TOOLS + "/gradle-home"
-        env["ANDROID_USER_HOME"] = ANDROID_TOOLS + "/android-home"
+        # 避免在另一目录生成新签名，导致已经安装的版本无法覆盖升级。
+        home = os.path.expanduser("~/.android")
+        if not os.path.isfile(os.path.join(home, "debug.keystore")):
+            home = ANDROID_TOOLS + "/android-home"
+        env.setdefault("ANDROID_USER_HOME", home)
         env["TMP"] = tmp
         env["TEMP"] = tmp
         env["NODE_OPTIONS"] = ""

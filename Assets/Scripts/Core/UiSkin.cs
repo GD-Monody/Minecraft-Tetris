@@ -43,7 +43,7 @@ namespace MinecraftTetris
         public const float MenuScale = 2f;
 
         /// <summary>字体资源在 Resources 下的路径（不含扩展名）。</summary>
-        public const string FontPath = "Fonts/STKaiTi";
+        public const string FontPath = "Fonts/NotoSansSC-Medium";
 
         static float _scale = -1f;
         static int _w;
@@ -186,19 +186,19 @@ namespace MinecraftTetris
         /// <summary>面板底：亮色下是半透明白，能透出一点场景。</summary>
         public static Color PanelFill
         {
-            get { return Light ? new Color(1f, 1f, 1f, 0.86f) : new Color(0.13f, 0.15f, 0.19f, 0.96f); }
+            get { return Light ? new Color(1f, 1f, 1f, 0.86f) : new Color(0.10f, 0.15f, 0.17f, 0.96f); }
         }
 
         /// <summary>更实一点的面板底（大页面、弹层用，不希望透出背景）。</summary>
         public static Color PanelSolid
         {
-            get { return Light ? new Color(0.98f, 0.99f, 1f, 0.97f) : new Color(0.10f, 0.12f, 0.16f, 0.97f); }
+            get { return Light ? new Color(0.98f, 0.99f, 1f, 0.97f) : new Color(0.075f, 0.125f, 0.14f, 0.97f); }
         }
 
         /// <summary>面板描边。</summary>
         public static Color PanelBorder
         {
-            get { return Light ? new Color(0.10f, 0.47f, 0.85f, 0.35f) : new Color(0.42f, 0.86f, 1f, 0.30f); }
+            get { return Light ? new Color(0.17f, 0.45f, 0.27f, 0.35f) : new Color(0.65f, 0.92f, 0.43f, 0.30f); }
         }
 
         public static Color TextPrimary
@@ -219,12 +219,12 @@ namespace MinecraftTetris
         /// <summary>强调色（分隔线、选中态、焦点框）。</summary>
         public static Color Accent
         {
-            get { return Light ? new Color(0.09f, 0.45f, 0.83f) : new Color(0.42f, 0.86f, 1f); }
+            get { return Light ? new Color(0.17f, 0.43f, 0.23f) : new Color(0.65f, 0.92f, 0.43f); }
         }
 
         public static Color AccentSoft
         {
-            get { return Light ? new Color(0.09f, 0.45f, 0.83f, 0.45f) : new Color(0.35f, 0.72f, 1f, 0.45f); }
+            get { return Light ? new Color(0.17f, 0.43f, 0.23f, 0.45f) : new Color(0.58f, 0.88f, 0.41f, 0.45f); }
         }
 
         /// <summary>顶部/底部那两条通栏的底色。</summary>

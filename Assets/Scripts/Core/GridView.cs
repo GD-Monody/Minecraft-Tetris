@@ -8,7 +8,7 @@ namespace MinecraftTetris
     /// 每个显示出来的方块都有一个会慢慢追上目标格子的位置，于是横移、下落、旋转、
     /// 沙子塌落看起来都是滑过去的，而不是一帧瞬移。
     /// </summary>
-    public class GridView : MonoBehaviour
+    public partial class GridView : MonoBehaviour
     {
         GameObject[,,] _cells;
         Vector3[,,] _cellVisual;
@@ -16,12 +16,20 @@ namespace MinecraftTetris
         /// <summary>每格当前用的材质下标（方块 id - 1），切「只亮 z 面」时要按它换回原材质。</summary>
         int[,,] _cellMat;
 
-        /// <summary>
-        /// 这一格的视觉位置是不是已经贴在格子上了。贴上之后 Update 就完全不管它 ——
-        /// 场上一大半格子是静止的，以前每帧照样给它们算一次 Lerp、写一次 transform，
-        /// 深度开到 6 就是上千次白做的写。
-        /// </summary>
-        bool[,,] _settled;
+        // 只遍历处于位移动画的格子。队列标记与对象分离，同一帧多次移动也不会重复入队。
+        readonly List<Vector3Int> _moving = new List<Vector3Int>(64);
+        bool[,,] _queued;
+        struct Fall { public int Distance; public float Elapsed; }
+        Fall[,,] _falls;
+        const float CollapseSeconds = .24f;
+
+        void MarkMoving(int x, int y, int z)
+        {
+            if (_queued[x,y,z]) return;
+            _queued[x,y,z] = true;
+            SyncChunk(x,y,z);
+            _moving.Add(new Vector3Int(x,y,z));
+        }
 
         GameObject[] _pieceCells;
         Vector3[] _pieceVisual;
@@ -75,6 +83,7 @@ namespace MinecraftTetris
                         // 还能看出后面有没有东西，不会整块凭空消失
                         bool dim = _focusZ >= 0 && z != _focusZ;
                         mr.enabled = true;
+                        SyncChunk(x,y,z);
                         if (dim)
                         {
                             mr.sharedMaterial = BlockMesh.GhostMaterial;
@@ -160,15 +169,20 @@ namespace MinecraftTetris
         public void Setup(Grid grid)
         {
             Grid = grid;
+            _shownCells = _ghostShape = null;
             _cells = new GameObject[grid.SizeX, grid.SizeY, grid.SizeZ];
+            _cellRend = new MeshRenderer[grid.SizeX, grid.SizeY, grid.SizeZ];
             _cellMat = new int[grid.SizeX, grid.SizeY, grid.SizeZ];
             _cellVisual = new Vector3[grid.SizeX, grid.SizeY, grid.SizeZ];
-            _settled = new bool[grid.SizeX, grid.SizeY, grid.SizeZ];
+            _moving.Clear();
+            _queued = new bool[grid.SizeX, grid.SizeY, grid.SizeZ];
+            _falls = new Fall[grid.SizeX,grid.SizeY,grid.SizeZ];
             _flashing = new bool[grid.SizeX, grid.SizeY, grid.SizeZ];
             _burning = new bool[grid.SizeX, grid.SizeY, grid.SizeZ];
             _fireMask = new int[grid.SizeX, grid.SizeY, grid.SizeZ];
             _fireCovers = new GameObject[grid.SizeX, grid.SizeY, grid.SizeZ];
             BuildResources();
+            InitChunks();
 
             _pieceRoot = new GameObject("Piece").transform;
             _pieceRoot.SetParent(transform, false);
@@ -251,6 +265,45 @@ namespace MinecraftTetris
         /// <summary>上一帧是不是冻结期。用来在进入冻结的那一帧做一次收尾。</summary>
         bool _wasFrozen;
 
+        void AdvanceMoving(float dt,float k)
+        {
+            for (int i = _moving.Count - 1; i >= 0; --i)
+            {
+                Vector3Int cell = _moving[i];
+                int x = cell.x, y = cell.y, z = cell.z;
+                GameObject go = _cells[x,y,z];
+                if (go != null && go.activeSelf)
+                {
+                    Vector3 v = _cellVisual[x,y,z];
+                    Vector3 dest = cell;
+                    bool done = (v-dest).sqrMagnitude < .0001f;
+                    Fall motion = _falls[x,y,z];
+                    if (motion.Distance>0)
+                    {
+                        motion.Elapsed += dt;
+                        _falls[x,y,z] = motion;
+                        float t = Mathf.Clamp01(motion.Elapsed/CollapseSeconds);
+                        // Accelerate together, then ease into the landing without overshoot.
+                        float remaining = 1f-t*t*(3f-2f*t);
+                        done = t>=1f;
+                        _cellVisual[x,y,z] = dest + Vector3.up*(motion.Distance*remaining);
+                    }
+                    else _cellVisual[x,y,z] = done ? dest : Vector3.Lerp(v,dest,k);
+                    go.transform.position = _cellVisual[x,y,z];
+                    if (_burning != null && _burning[x,y,z]) UpdateFireCover(x,y,z);
+                    if (!done) continue;
+                }
+                _falls[x,y,z] = default;
+                _queued[x,y,z] = false;
+                SyncChunk(x,y,z);
+                int last = _moving.Count - 1;
+                _moving[i] = _moving[last];
+                _moving.RemoveAt(last);
+            }
+
+            // 正在下落的方块：位置追目标，朝向按时间缓动到新角度
+        }
+
         void Update()
         {
             if (Grid == null)
@@ -273,47 +326,16 @@ namespace MinecraftTetris
 
             long __t0 = PerfCounters.Now;
             float k = 1f - Mathf.Exp(-Smooth * Time.deltaTime);
-            _fireTime += Time.deltaTime;
-            UpdateFireFrame();
+            // 火苗动画只在真有格子烧着时推进：没火也每帧 SetTextureScale/Offset
+            // 是白写材质常量缓冲，还平白多一趟材质脏标记。
+            if (Fire.BurningCells.Count > 0)
+            {
+                _fireTime += Time.deltaTime;
+                UpdateFireFrame();
+            }
 
-            // 落定的方块：朝自己的格子追，追上后就停在格子上（之后不再碰它）
-            for (int x = 0; x < Grid.SizeX; x++)
-                for (int y = 0; y < Grid.SizeY; y++)
-                    for (int z = 0; z < Grid.SizeZ; z++)
-                    {
-                        GameObject go = _cells[x, y, z];
-                        if (go == null || !go.activeSelf)
-                            continue;
-                        if (_settled[x, y, z])
-                            continue;
+            AdvanceMoving(Time.deltaTime,k);
 
-                        // 火苗也跟着走（方块塌下来的时候火不能留在原地）
-                        bool burn = _burning != null && _burning[x, y, z];
-
-                        Vector3 v = _cellVisual[x, y, z];
-                        float dx = v.x - x;
-                        float dy = v.y - y;
-                        float dz = v.z - z;
-                        // 差不到百分之一格就算到了：屏幕上不到半个像素，看不出来，
-                        // 再追下去是指数收敛，永远追不到 0。
-                        if (dx * dx + dy * dy + dz * dz < 0.0001f)
-                        {
-                            var p = new Vector3(x, y, z);
-                            _cellVisual[x, y, z] = p;
-                            go.transform.position = p;
-                            _settled[x, y, z] = true;
-                            if (burn)
-                                UpdateFireCover(x, y, z);
-                            continue;
-                        }
-
-                        _cellVisual[x, y, z] = Vector3.Lerp(v, new Vector3(x, y, z), k);
-                        go.transform.position = _cellVisual[x, y, z];
-                        if (burn)
-                            UpdateFireCover(x, y, z);
-                    }
-
-            // 正在下落的方块：位置追目标，朝向按时间缓动到新角度
             if (_pieceCells == null)
             {
                 PerfCounters.ViewMs += PerfCounters.Ms(__t0);
@@ -356,9 +378,9 @@ namespace MinecraftTetris
                             continue;
 
                         var p = new Vector3(x, y, z);
+                        _falls[x,y,z] = default;
                         _cellVisual[x, y, z] = p;
                         go.transform.position = p;
-                        _settled[x, y, z] = true;
 
                         if (_burning != null && _burning[x, y, z])
                             UpdateFireCover(x, y, z);
@@ -395,8 +417,11 @@ namespace MinecraftTetris
             // 水现在不往 grid 里写方块 id（它是纯视觉的"不完整方块"），
             // 所以这里要单独看这一格的水量：没有方块但有水，也要画出来。
             int fAmt = Fluids.AmountAt(x, y, z);
+            if (Unchanged(x,y,z,blockId,fAmt)) return;
             if (blockId <= 0 && fAmt <= 0)
             {
+                _falls[x,y,z] = default;
+                SyncChunk(x,y,z);
                 if (_cells[x, y, z] != null)
                     _cells[x, y, z].SetActive(false);
                 return;
@@ -409,14 +434,12 @@ namespace MinecraftTetris
                 go.transform.SetParent(transform, false);
                 _cells[x, y, z] = go;
                 _cellVisual[x, y, z] = new Vector3(x, y, z);
-                _settled[x, y, z] = true;
             }
             else if (!go.activeSelf)
             {
                 // 这一格刚由空变成有：直接出现在格子里。
                 // 不复用上一次留下的视觉位置，否则会看到它从别处滑进来（硬降后尤其明显）。
                 _cellVisual[x, y, z] = new Vector3(x, y, z);
-                _settled[x, y, z] = true;
             }
 
             int idx;
@@ -434,6 +457,7 @@ namespace MinecraftTetris
                 int fid = Fluids.IdAt(x, y, z);
                 if (fid <= 0)
                 {
+                    SyncChunk(x,y,z);
                     if (_cells[x, y, z] != null)
                         _cells[x, y, z].SetActive(false);
                     return;
@@ -475,6 +499,7 @@ namespace MinecraftTetris
             go.GetComponent<MeshRenderer>().sharedMaterial =
                 (_focusZ >= 0 && z != _focusZ) ? BlockMesh.GhostMaterial
                 : (wantFlash ? FlashMaterial : _materials[idx]);
+            SyncChunk(x,y,z);
         }
 
         /// <summary>
@@ -491,9 +516,10 @@ namespace MinecraftTetris
             if (go == null || !go.activeSelf)
                 return;
 
+            _falls[x,y,z] = default;
             _cellVisual[x, y, z] = new Vector3(x, y + drop, z);
             go.transform.position = _cellVisual[x, y, z];
-            _settled[x, y, z] = false;   // 从上面掉下来，交给 Update 追
+            MarkMoving(x, y, z);   // 从上面掉下来，交给 Update 追
         }
 
         /// <summary>把一格画成白闪（TNT 引信）或还原。</summary>
@@ -504,6 +530,7 @@ namespace MinecraftTetris
             if (_flashing[x, y, z] == on)
                 return;
             _flashing[x, y, z] = on;
+            SyncChunk(x,y,z);
 
             GameObject go = _cells[x, y, z];
             if (go == null || !go.activeSelf)
@@ -551,7 +578,7 @@ namespace MinecraftTetris
             // 火苗不跟着方块转：落定的方块可能带着落下时的朝向，火跟着转就躺下了
             cover.transform.rotation = Quaternion.identity;
             // 新建的物体默认站在世界原点，也就是场地左下角那一格（0,0,0）。
-            // 落定的格子是「贴上格子就不再进 Update 的追赶循环」的（见 _settled 的短路），
+            // 落定的格子是「贴上格子就不再进 Update 的追赶循环」的，
             // 所以 UpdateFireCover 永远不会轮到它们 —— 只靠那里挪位置，
             // 结果就是所有火苗都堆在左下角，真正烧着的那一格反而一片火都没有。
             // 点着的这一刻必须先把它摆到格子上，之后交给 UpdateFireCover 跟着走。
@@ -887,37 +914,40 @@ namespace MinecraftTetris
                     prev.SetActive(false);
                 _cells[m.ToX, m.ToY, m.ToZ] = go;
                 _cells[m.FromX, m.FromY, m.FromZ] = null;
+                _cellRend[m.ToX,m.ToY,m.ToZ] = _cellRend[m.FromX,m.FromY,m.FromZ];
+                _cellRend[m.FromX,m.FromY,m.FromZ] = null;
+                _falls[m.FromX,m.FromY,m.FromZ] = default;
+                _falls[m.ToX,m.ToY,m.ToZ] = default;
+                if (_stamp != null)
+                {
+                    _stamp[m.ToX,m.ToY,m.ToZ] = _stamp[m.FromX,m.FromY,m.FromZ];
+                    _stamp[m.FromX,m.FromY,m.FromZ] = default;
+                    SyncChunk(m.FromX,m.FromY,m.FromZ);
+                    SyncChunk(m.ToX,m.ToY,m.ToZ);
+                }
                 _cellVisual[m.ToX, m.ToY, m.ToZ] = new Vector3(m.FromX, m.FromY, m.FromZ);
                 go.transform.position = _cellVisual[m.ToX, m.ToY, m.ToZ];
-                _settled[m.ToX, m.ToY, m.ToZ] = false;   // 从原来那一格滑下来
+                MarkMoving(m.ToX, m.ToY, m.ToZ);   // 从原来那一格滑下来
             }
         }
 
-        /// <summary>
-        /// 行消除之后整堆内容会往下补。为了让它是"滑下来"而不是原地换一张贴图，
-        /// 先给每个已经有内容的格子一个视觉起点（比目标高 n 行），随后 RefreshAll 换贴图，
-        /// 下一帧开始 Update 会把它们从高处追到自己的格子里。
-        /// </summary>
-        public void BeginCollapse(List<int> clearedRows)
+        // RefreshAll must run first to create and materialize previously empty destinations.
+        public void BeginCollapse()
         {
-            if (clearedRows == null || clearedRows.Count == 0)
-                return;
-
-            for (int x = 0; x < Grid.SizeX; x++)
-                for (int y = 0; y < Grid.SizeY; y++)
-                    for (int z = 0; z < Grid.SizeZ; z++)
+            for (int x=0; x<Grid.SizeX; x++)
+                for (int y=0; y<Grid.SizeY; y++)
+                    for (int z=0; z<Grid.SizeZ; z++)
                     {
-                        if (_cells[x, y, z] == null)
-                            continue;
-                        int below = 0;
-                        for (int i = 0; i < clearedRows.Count; i++)
-                            if (clearedRows[i] < y)
-                                below++;
-                        if (below > 0)
-                        {
-                            _cellVisual[x, y, z] = new Vector3(x, y + below, z);
-                            _settled[x, y, z] = false;   // 等下从高处追下来
-                        }
+                        int distance = Grid.CollapseDistance(x,y,z);
+                        if (distance==0) continue;
+                        var cell = _cells[x,y,z];
+                        if (cell==null || !cell.activeSelf) continue;
+                        _falls[x,y,z] = new Fall { Distance=distance };
+                        _cellVisual[x,y,z] = new Vector3(x,y+distance,z);
+                        cell.transform.position = _cellVisual[x,y,z];
+                        cell.transform.localScale = Vector3.one;
+                        MarkMoving(x,y,z);
+                        if (_burning[x,y,z]) UpdateFireCover(x,y,z);
                     }
         }
 
@@ -925,6 +955,10 @@ namespace MinecraftTetris
         {
             return x >= 0 && y >= 0 && z >= 0 && x < Grid.SizeX && y < Grid.SizeY && z < Grid.SizeZ;
         }
+
+        Vector3Int[] _shownCells;
+        Vector3Int _shownOrigin;
+        int _shownRotation, _shownBlock, _shownFocus;
 
         public void RefreshPiece(Piece piece)
         {
@@ -936,6 +970,16 @@ namespace MinecraftTetris
 
             int n = piece.Cells.Length;
             EnsurePieceCapacity(n);
+            // 位置和朝向的插值仍在 Update 里运行，避免静止时重复绑定网格及材质。
+            var origin = new Vector3Int(piece.OriginX,piece.OriginY,piece.OriginZ);
+            int rotation = piece.Rot.Code;
+            if (_shownCells == piece.Cells && _shownOrigin == origin && _shownRotation == rotation
+                && _shownBlock == piece.BlockId && _shownFocus == _focusZ) return;
+            _shownCells = piece.Cells;
+            _shownOrigin = origin;
+            _shownRotation = rotation;
+            _shownBlock = piece.BlockId;
+            _shownFocus = _focusZ;
             // 朝向直接取逻辑层算好的，不做账：三组旋转键怎么按，这里都不会累积误差
             Quaternion target = piece.Rot.ToQuaternion();
             // 注意这里是每帧都调（Bootstrap 每帧 RefreshPiece），所以只在目标真变了的时候
@@ -974,6 +1018,7 @@ namespace MinecraftTetris
         /// <summary>新方块生成 / 读档：直接出现在自己的位置上，不要从上个方块滑过来。</summary>
         public void SnapPiece(Piece piece)
         {
+            _shownCells = null;
             if (piece == null)
             {
                 HidePiece();
@@ -1005,6 +1050,7 @@ namespace MinecraftTetris
 
         void HidePiece()
         {
+            _shownCells = null;
             if (_pieceCells == null)
                 return;
             for (int i = 0; i < _pieceCells.Length; i++)
@@ -1169,6 +1215,11 @@ namespace MinecraftTetris
         /// 把落点框摆到 (ox, oy, oz) 这个原点上，框的格子照方块的形状来 ——
         /// 一格一个方框，合起来就是「这一块落下去会占哪儿」。
         /// </summary>
+        Vector3Int[] _ghostShape;
+        Vector3Int _ghostOrigin;
+        int _ghostRotation;
+        Material _shownGhostMaterial;
+
         public void ShowGhost(Piece piece, int ox, int oy, int oz)
         {
             if (_ghostRoot == null || piece == null)
@@ -1181,6 +1232,14 @@ namespace MinecraftTetris
             EnsureGhostCapacity(n);
             Mesh frame = GhostFrame;
             Material mat = GhostMaterial;
+            var origin = new Vector3Int(ox,oy,oz);
+            int rotation = piece.Rot.Code;
+            if (_ghostShape == piece.Cells && _ghostOrigin == origin && _ghostRotation == rotation
+                && _shownGhostMaterial == mat) return;
+            _ghostShape = piece.Cells;
+            _ghostOrigin = origin;
+            _ghostRotation = rotation;
+            _shownGhostMaterial = mat;
 
             for (int i = 0; i < _ghostCells.Length; i++)
             {
@@ -1204,6 +1263,8 @@ namespace MinecraftTetris
         /// <summary>藏起落点框（关掉开关、暂停、游戏结束时用）。</summary>
         public void HideGhost()
         {
+            if (_ghostShape == null) return;
+            _ghostShape = null;
             if (_ghostCells == null)
                 return;
             for (int i = 0; i < _ghostCells.Length; i++)

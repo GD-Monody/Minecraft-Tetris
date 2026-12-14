@@ -12,6 +12,21 @@ namespace MinecraftTetris
         public const int PreviewLayer = 8;
 
         Camera _cam;
+        bool _dirty;
+        // 预览没有逐帧动画，移动端只在换块或恢复图形上下文时渲染一次。
+        void LateUpdate()
+        {
+            if (_cam == null || _cam.enabled || _rt == null) return;
+            if (!_dirty && _rt.IsCreated()) return;
+            if (!_rt.IsCreated()) _rt.Create();
+            _cam.Render();
+            _dirty = false;
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (!paused) _dirty = true;
+        }
         RenderTexture _rt;
         Transform _root;
         GridView _view;
@@ -35,6 +50,13 @@ namespace MinecraftTetris
             camGo.transform.SetParent(transform, false);
             camGo.transform.localPosition = new Vector3(0f, 0f, -10f);
             _cam = camGo.AddComponent<Camera>();
+            if (MobileMode.Enabled)
+            {
+                _cam.enabled = false;
+                _cam.allowHDR = false;
+                _cam.allowMSAA = false;
+                _cam.useOcclusionCulling = false;
+            }
             _cam.orthographic = true;
             _cam.orthographicSize = 2.3f;
             _cam.clearFlags = CameraClearFlags.SolidColor;
@@ -70,6 +92,7 @@ namespace MinecraftTetris
 
             // 三个轴都要居中：模具现在可以往深处长，只看 xy 的话 z 方向的两格会叠在一起，
             // 预览里根本看不出它是立体的（预览容器本身有一个斜角，摆正了就能看出厚度）。
+            _dirty = true;
             Vector3Int[] shape = entry.Cells;
             int minX = int.MaxValue, maxX = int.MinValue;
             int minY = int.MaxValue, maxY = int.MinValue;

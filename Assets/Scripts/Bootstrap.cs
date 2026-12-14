@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace MinecraftTetris
 {
@@ -8,6 +8,35 @@ namespace MinecraftTetris
     /// </summary>
     public class Bootstrap : MonoBehaviour
     {
+        float _nextDisplayRead;
+        int _lowerMode;
+
+        // Android may still be on the launcher's 60 Hz mode during Start.
+        // Follow higher modes immediately. Confirm a lower reading before switching.
+        public static int DisplayTarget(int current, int reported, ref int lower)
+        {
+            if (reported < 30 || reported > 360) return current > 0 ? current : 60;
+            if (reported < current && lower != reported)
+            {
+                lower = reported;
+                return current;
+            }
+            lower = 0;
+            return reported;
+        }
+
+        void SyncMobileRefresh()
+        {
+            _nextDisplayRead = Time.unscaledTime + .5f;
+            var mode = Screen.currentResolution;
+            int hz = Mathf.Max(mode.refreshRate, Mathf.RoundToInt((float)mode.refreshRateRatio.value));
+            int before = Application.targetFrameRate;
+            int target = DisplayTarget(before,hz,ref _lowerMode);
+            if (target == before) return;
+            Application.targetFrameRate = target;
+            Debug.Log("[mobile] display " + hz + "Hz, target " + before + " -> " + target);
+        }
+
         public int SizeX = 10;
         public int SizeY = 20;
         public int SizeZ = 1;
@@ -145,34 +174,14 @@ namespace MinecraftTetris
                 _mobile = gameObject.AddComponent<MobileControls>();
                 _mobile.OnPause = TogglePause;
                 _mobile.Visible = false;
-                // 画质档从 Ultra 降到 Medium：Ultra 是照桌面显卡拉的，手机上先求稳。
-                // **这一步必须在关 vsync 之前** —— SetQualityLevel 会把 vSyncCount
-                // 重置成该档位的值，Medium 那档在工程里是开着的，顺序反了等于白关：
-                // 结果 90Hz 屏上被 vsync 卡成 45fps，看起来就是「稳定地卡」。
+                // Apply the quality preset first because it resets frame and shadow settings.
                 QualitySettings.SetQualityLevel(Mathf.Min(2, QualitySettings.names.Length - 1), true);
-
-                // 关掉 vsync，改成自己锁帧。VSync 开着时 targetFrameRate 是被忽略的，
-                // 只能听屏幕的；关掉之后帧率才由我们说了算。
-                QualitySettings.vSyncCount = 0;
-
-                // 刷新率用 refreshRateRatio（2022.2 起给的浮点值）：
-                // 整数版 refreshRate 在部分安卓机上固定报 60，和 120Hz 屏对不上。
-                float hzF = (float)Screen.currentResolution.refreshRateRatio.value;
-                if (hzF < 1f)
-                    hzF = Screen.currentResolution.refreshRate;
-                int hz = Mathf.RoundToInt(hzF);
-                if (hz < 60) hz = 60;
-                if (hz > 120) hz = 120;
-
-                Application.targetFrameRate = hz;
-                Debug.Log("[mobile] 屏幕 " + hzF.ToString("0") + "Hz → 目标 " + hz
-                          + "fps，vsync=" + QualitySettings.vSyncCount
-                          + "，画质档=" + QualitySettings.names[QualitySettings.GetQualityLevel()]);
+                QualitySettings.shadows = ShadowQuality.Disable;
+                QualitySettings.pixelLightCount = 0;
+                QualitySettings.vSyncCount = 1;
+                QualitySettings.antiAliasing = 0;
                 Screen.sleepTimeout = SleepTimeout.NeverSleep;
-
-                // 跑不满就往下降一档（120 → 90 → 60 → 45），见 FramePacer
-                FramePacer pacer = gameObject.AddComponent<FramePacer>();
-                pacer.Setup(hz);
+                SyncMobileRefresh();
             }
             _sfx = gameObject.AddComponent<SfxPlayer>();
             _music = gameObject.AddComponent<MusicPlayer>();
@@ -541,6 +550,8 @@ namespace MinecraftTetris
 
             // 放在最前面：窗口一变尺寸就让各系统进入降载状态，这一帧它们才吃得上。
             ResizeGuard.Tick();
+            if (MobileMode.Enabled && !ResizeGuard.Frozen && Time.unscaledTime >= _nextDisplayRead)
+                SyncMobileRefresh();
 
             if (_resizeTest)
                 TickResizeTest();
@@ -1165,6 +1176,7 @@ namespace MinecraftTetris
             if (_title != null)
                 _title.Show(false);
             SetHudHidden(false);
+            if (_hud != null) _hud.RevealBoard();
             GameSave.Save(_loop);
         }
 
@@ -1195,6 +1207,7 @@ namespace MinecraftTetris
             if (_title != null)
                 _title.Show(false);
             SetHudHidden(false);
+            if (_hud != null) _hud.RevealBoard();
             GameSave.Save(_loop);
         }
 
@@ -2840,8 +2853,8 @@ namespace MinecraftTetris
             // 先给整堆一个"从上面滑下来"的视觉起点，再按新内容刷新贴图
             if (_view != null)
             {
-                _view.BeginCollapse(rows);
                 _view.RefreshAll();
+                _view.BeginCollapse();
             }
 
             EmitClearParticles();
@@ -2861,13 +2874,15 @@ namespace MinecraftTetris
                 return;
 
             System.Collections.Generic.List<Grid.ClearedCell> cells = _loop.Grid.LastCleared;
-            for (int i = 0; i < cells.Count; i++)
+            // Keep normal row bursts intact. Distribute larger clears across the
+            // whole board without allocating thousands of particle objects in one frame.
+            int total = cells.Count * 10;
+            if (MobileMode.Enabled) total = Mathf.Min(total,200);
+            for (int i=0; i<cells.Count; i++)
             {
                 Grid.ClearedCell c = cells[i];
-                if (c.BlockId <= 0)
-                    continue;
-                // 每格 10 颗：碎屑改成面片之后单颗很薄，4 颗看着太稀
-                _particles.EmitCell(c.X, c.Y, c.Z, c.BlockId, 10);
+                int n = (i+1)*total/cells.Count - i*total/cells.Count;
+                if (c.BlockId>0 && n>0) _particles.EmitCell(c.X,c.Y,c.Z,c.BlockId,n);
             }
         }
 
@@ -2942,6 +2957,11 @@ namespace MinecraftTetris
                 _bgCam.allowMSAA = false;
             }
             // 预览层只给「下一个」相机渲染，主相机不画；建造台同理，它有自己的相机
+            if (MobileMode.Enabled)
+            {
+                cam.allowMSAA = false;
+                cam.allowHDR = false;
+            }
             cam.cullingMask &= ~(1 << NextPreview.PreviewLayer);
             cam.cullingMask &= ~(1 << MoldWorkbench.WorkLayer);
 

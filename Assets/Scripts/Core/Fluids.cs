@@ -275,6 +275,10 @@ namespace MinecraftTetris
             if (_amount == null)
                 return false;
 
+            // MC only has water and lava. No static cells when both can flow.
+            if (GameSettings.WaterFlows && GameSettings.LavaFlows)
+                return false;
+
             bool any = false;
             for (int y = 0; y < _sy; y++)
             {

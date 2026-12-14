@@ -2,104 +2,90 @@ using UnityEngine;
 
 namespace MinecraftTetris
 {
-    /// <summary>
-    /// 手机上的帧率管家：先按屏幕刷新率跑，跟不上就降一档。
-    ///
-    /// 为什么需要：原来只写了「目标帧率 = 屏幕刷新率」，在 120Hz 手机上等于要求每帧
-    /// 8.3ms。这个游戏在中端机上跑不满，帧时间忽长忽短，看起来就是「一卡一卡」。
-    /// 与其硬撑 120，不如降到 90 / 60 / 45 里能稳住的那一档 ——
-    /// 稳定 60 比抖动 90 舒服得多。
-    ///
-    /// 只降不升：来回升降会让节奏一直在变，比低一档更难受。
-    /// 用 unscaledDeltaTime 采样，暂停 / 缩放冻结（timeScale = 0）那段时间不计入。
-    /// </summary>
+    /// <summary>按屏幕整分频取目标，持续监测负载，升档失败时延长冷却。</summary>
     public class FramePacer : MonoBehaviour
     {
-        /// <summary>可选的帧率档位，从高到低。</summary>
-        static readonly int[] Steps = { 120, 90, 60, 45 };
+        int[] _steps;
+        int _index, _frames, _badWindows, _goodWindows;
+        float _elapsed, _warmup, _retryAfter;
+        float _cooldown = 20f;
+        float _lastPromotion = -100;
 
-        int _target;
-        int _index;
-        float _elapsed;
-        int _frames;
-        int _rounds;
-        int _badRounds;
-
-        /// <summary>启动后先空跑几秒：加载、编译着色器那些卡顿不算「性能不够」。</summary>
-        float _warmup = 3f;
-
-        /// <summary>按屏幕刷新率挑一个不超过它的档位起步。</summary>
         public void Setup(int hz)
         {
-            _index = Steps.Length - 1;
-            for (int i = 0; i < Steps.Length; i++)
-            {
-                if (Steps[i] <= hz)
-                {
-                    _index = i;
-                    break;
-                }
-            }
-            _target = Steps[_index];
-            Application.targetFrameRate = _target;
-            Debug.Log("[pacer] 屏幕 " + hz + "Hz，起步目标 " + _target + "fps");
+            _steps = BuildSteps(hz);
+            _warmup = 2f;
+            SetLevel(0);
+        }
+
+        static int[] BuildSteps(int hz)
+        {
+            if (hz < 30) hz = 60;
+            var steps = new System.Collections.Generic.List<int>(4);
+            // 120 Hz 先跑 60，144 Hz 先跑 72。90 Hz 保留原生档，避免直接降至 45。
+            for (int div = 1; div <= hz / 30; div++)
+                if (hz % div == 0 && hz / div <= 90)
+                    steps.Add(hz / div);
+            if (steps.Count == 0) steps.Add(60);
+            return steps.ToArray();
+        }
+
+        void SetLevel(int index)
+        {
+            _index = index;
+            _badWindows = _goodWindows = 0;
+            Application.targetFrameRate = _steps[index];
+
+            Debug.Log("[pacer] 目标 " + _steps[index] + " fps");
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            _warmup = 2f;
+            ResetSample();
+        }
+
+        void ResetSample()
+        {
+            _elapsed = 0;
+            _frames = _badWindows = _goodWindows = 0;
         }
 
         void Update()
         {
-            // 暂停 / 冻住的时候不采样，否则会被算成「性能不够」
-            if (Time.timeScale <= 0.01f)
+            if (_steps == null || _steps.Length < 2) return;
+            float dt = Time.unscaledDeltaTime;
+            if (Time.timeScale <= .01f || dt > .75f)
             {
-                _elapsed = 0f;
-                _frames = 0;
+                ResetSample();
                 return;
             }
-
-            if (_warmup > 0f)
+            if (_warmup > 0)
             {
-                _warmup -= Time.unscaledDeltaTime;
+                _warmup -= dt;
                 return;
             }
-
-            _elapsed += Time.unscaledDeltaTime;
+            _elapsed += dt;
             _frames++;
-            if (_elapsed < 2.5f)
-                return;
+            if (_elapsed < 2f) return;
 
-            float fps = _frames / _elapsed;
-            bool enough = _frames >= 40;    // 2.5 秒至少 40 帧才算有效采样
+            float ratio = _frames / (_elapsed * _steps[_index]);
             _frames = 0;
-            _elapsed = 0f;
-
-            // 后台 / 窗口最小化时 Unity 会大幅降频，这时候采到的「0 fps」不是性能问题
-            if (!enough)
+            _elapsed = 0;
+            _badWindows = ratio < .86f ? _badWindows + 1 : 0;
+            _goodWindows = ratio >= .97f ? _goodWindows + 1 : 0;
+            float now = Time.unscaledTime;
+            if ((_badWindows >= 2 || ratio < .62f) && _index+1 < _steps.Length)
             {
-                _badRounds = 0;
-                return;
+                _cooldown = now-_lastPromotion < 10f ? Mathf.Min(120f,_cooldown*2) : 20f;
+                _retryAfter = now+_cooldown;
+                SetLevel(_index+1);
             }
-
-            // 只看前 30 秒左右（12 轮 × 2.5s）：跑起来之后状态基本稳定，再调也没意义
-            _rounds++;
-            if (_rounds > 12)
+            else if (_index > 0 && _goodWindows >= 8 && now >= _retryAfter)
             {
-                enabled = false;
-                return;
-            }
-
-            // 留 18% 余量：贴着目标帧率来回抖的机器，其实已经撑不住了。
-            // 要连续两轮不达标才降 —— 单轮通常是切场景、读盘这种一次性卡顿。
-            if (fps < _target * 0.82f)
-                _badRounds++;
-            else
-                _badRounds = 0;
-
-            if (_badRounds >= 2 && _index + 1 < Steps.Length)
-            {
-                _badRounds = 0;
-                _index++;
-                _target = Steps[_index];
-                Application.targetFrameRate = _target;
-                Debug.Log("[pacer] 实测 " + fps.ToString("0") + "fps，降档到 " + _target);
+                _lastPromotion = now;
+                _retryAfter = now+20;
+                SetLevel(_index-1);
             }
         }
     }

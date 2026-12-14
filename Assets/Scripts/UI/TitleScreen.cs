@@ -75,7 +75,7 @@ namespace MinecraftTetris
         /// </summary>
         public bool IntroSettled
         {
-            get { return Visible && _t >= BtnStart + 8 * 0.09f + 0.5f; }
+            get { return Visible && _t >= (MobileMode.Enabled ? .60f : BtnStart + 8 * 0.09f + 0.5f); }
         }
         public bool ShowSettings;
 
@@ -112,6 +112,16 @@ namespace MinecraftTetris
         public bool SfxEnabled
         {
             get { return PlayerPrefs.GetInt(SfxKey, 1) == 1; }
+        }
+
+        readonly Vista _vista = new Vista();
+        readonly float[] _hover = new float[6];
+        Rect _panelBounds;
+
+        void OnDestroy()
+        {
+            _vista.Clear();
+            ReleaseStyles();
         }
 
         Texture2D _titleTex;
@@ -214,7 +224,7 @@ namespace MinecraftTetris
         const float SettingsWideH = 400f;
 
         /// <summary>页面切换动画的时长（秒）。</summary>
-        const float PageMotionTime = 0.20f;
+        const float PageMotionTime = 0.27f;
 
         /// <summary>当前页面的进入动画计时，切页 / 开合设置面板时归零。</summary>
         float _pageT = 99f;
@@ -284,12 +294,12 @@ namespace MinecraftTetris
         SettingsPage _pageSeen = SettingsPage.Main;
         bool _settingsSeen;
 
-        const float TitleStart = 0.85f;
-        const float CharDelay = 0.055f;
-        const float CharFall = 0.5f;
-        const float SubStart = 2.35f;
-        const float BtnStart = 2.8f;
-        const float CreditStart = 3.1f;
+        const float TitleStart = 0.10f;
+        const float CharDelay = 0.034f;
+        const float CharFall = 0.40f;
+        const float SubStart = 0.72f;
+        const float BtnStart = 0.9f;
+        const float CreditStart = 1.3f;
 
         static readonly GameAction[] AllActions =
         {
@@ -356,8 +366,23 @@ namespace MinecraftTetris
             return text;
         }
 
+        bool ActionButton(Rect r, string label, int size, bool primary, float hover)
+        {
+            bool allowed = Tutorial.Allows(label);
+            if (PixelUi.Button(r,label,size,primary,allowed ? hover : 0,allowed))
+                return true;
+            if (!allowed)
+            {
+                DrawRect(r, new Color(.08f,.10f,.18f,.48f));
+                LockedClick(r);
+            }
+            return false;
+        }
+
         bool TutBtn(Rect r, string label, GUIStyle style)
         {
+            if (style == _btnBig && r.width >= r.height*2.4f && _page != SettingsPage.Guide)
+                return ActionButton(r,label,style.fontSize,false,r.Contains(Event.current.mousePosition) ? 1 : 0);
             if (Tutorial.Allows(label))
                 return GUI.Button(r, label, style);
 
@@ -525,8 +550,18 @@ namespace MinecraftTetris
                 // 关闭动画期间先把标题页画出来垫在下面，面板滑出去时露出的是它，而不是一片空白。
                 // 但从暂停面板进来的不算：那时候底下应该是暂停着的游戏，垫标题页会把它盖掉
                 //（实测关设置的一瞬间整张标题页闪出来了）。
-                if (_closing && !_fromPause)
-                    DrawTitleScreen();
+                if (!_fromPause)
+                {
+                    if (_closing)
+                    {
+                        bool enabledBefore = GUI.enabled;
+                        GUI.enabled = false;
+                        DrawTitleScreen();
+                        GUI.enabled = enabledBefore;
+                    }
+                    else
+                        _vista.Draw();
+                }
 
                 // 从暂停进来的：底下垫一层暗底。
                 // 只有关闭动画（面板正在滑走）才连「已暂停」那块板一起画 ——
@@ -559,12 +594,7 @@ namespace MinecraftTetris
         /// <summary>标题页整屏（雾化层 + 光尘 + 标题 + 按钮 + 署名）。</summary>
         void DrawTitleScreen()
         {
-            // 亮色主题不能压黑（整屏会变成一团深灰），改成压一层浅色雾化
-            DrawRect(new Rect(0f, 0f, Screen.width, Screen.height),
-                UiSkin.Current == UiSkin.Theme.Light
-                    ? new Color(0.93f, 0.96f, 1f, 0.55f)
-                    : new Color(0f, 0f, 0f, 0.55f));
-
+            _vista.Draw();
             DrawPortalMotes();
 
             DrawTitle();
@@ -631,6 +661,19 @@ namespace MinecraftTetris
             float targetY = WideTitle
                 ? (Screen.height - titleH) * 0.42f
                 : TitleTopY();
+            if (MobileMode.Enabled)
+            {
+                float fade = PixelUi.Arrival((_t-TitleStart)/.42f);
+                Rect logo = new Rect(left,targetY+(1-fade)*UiSkin.P(15),titleW,titleH);
+                Color old = GUI.color;
+                bool day = UiSkin.Light;
+                GUI.color = day ? new Color(1,1,1,.6f*fade) : new Color(0,0,0,.68f*fade);
+                GUI.DrawTexture(new Rect(logo.x+scale*.25f,logo.y+scale*.25f,titleW,titleH),_titleTex);
+                GUI.color = day ? new Color(.11f,.16f,.23f,fade) : new Color(1,1,1,fade);
+                GUI.DrawTexture(logo,_titleTex);
+                GUI.color = old;
+                return;
+            }
 
             for (int i = 0; i < _chars.Length; i++)
             {
@@ -687,19 +730,28 @@ namespace MinecraftTetris
         /// </summary>
         void DrawSub()
         {
-            float p = Mathf.Clamp01((_t - SubStart) / 0.7f);
+            float p = MobileMode.Enabled ? PixelUi.Arrival((_t-.18f)/.36f) : Mathf.Clamp01((_t - SubStart) / 0.7f);
             if (p <= 0f)
                 return;
 
-            Color ink = UiSkin.TextPrimary;
-            ink.a = p;
-            _subStyle.normal.textColor = ink;
+            // 深底用浅灰蓝，浅底要压深一档才看得清
+            _subStyle.normal.textColor = UiSkin.Current == UiSkin.Theme.Light
+                ? new Color(0.12f, 0.24f, 0.36f, p)
+                : new Color(0.78f, 0.93f, 1f, p);
 
             // 紧贴标题下方：原来固定在 0.42H，按钮放大后会和第一颗按钮打架
             float subW = WideTitle ? Screen.width * 0.5f : Screen.width;
             float subY = WideTitle
                 ? (Screen.height - TitleHeight()) * 0.42f + TitleHeight()
                 : TitleTopY() + TitleHeight();
+            float line = Mathf.Min(subW*.14f,UiSkin.P(76));
+            float gap = UiSkin.P(85);
+            if (subW>2*(line+gap))
+            {
+                Color c = _subStyle.normal.textColor;
+                DrawRect(new Rect(subW*.5f-gap-line,subY+UiSkin.P(24),line,1),c);
+                DrawRect(new Rect(subW*.5f+gap,subY+UiSkin.P(24),line,1),c);
+            }
             GUI.Label(new Rect(0f, subY + UiSkin.P(2f), subW, UiSkin.P(44f)), "Made by Monody", _subStyle);
         }
 
@@ -754,7 +806,7 @@ namespace MinecraftTetris
             for (int i = 0; i < n; i++)
             {
                 float ti = BtnStart + i * 0.1f;
-                float p = Mathf.Clamp01((_t - ti) / 0.35f);
+                float p = MobileMode.Enabled ? PixelUi.Arrival((_t-.24f)/.36f) : Mathf.Clamp01((_t - ti) / 0.35f);
                 if (p <= 0f)
                     continue;
 
@@ -764,7 +816,8 @@ namespace MinecraftTetris
                 {
                     // 横屏：贴在右半屏居中，并从右侧屏幕外滑进来（一个接一个）
                     x = Screen.width * 0.5f + (Screen.width * 0.5f - lay.width) * 0.5f;
-                    x += (1f - p) * Screen.width * 0.45f;
+                    if (MobileMode.Enabled) y += (1f-p)*UiSkin.P(18f);
+                    else x += (1f - p) * Screen.width * 0.45f;
                 }
                 else
                 {
@@ -777,7 +830,12 @@ namespace MinecraftTetris
 
                 Color prev = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, p);
-                if (TutBtn(rect, items[i].Key, _menuBtnStyle))
+                if (Event.current.type == EventType.Repaint)
+                {
+                    float target = rect.Contains(Event.current.mousePosition) && !MobileMode.Enabled ? 1 : 0;
+                    _hover[i] = Mathf.MoveTowards(_hover[i],target,Time.unscaledDeltaTime*8);
+                }
+                if (ActionButton(rect,items[i].Key,_menuBtnStyle.fontSize,i==0,_hover[i]))
                     items[i].Value?.Invoke();
                 GUI.color = prev;
             }
@@ -785,15 +843,17 @@ namespace MinecraftTetris
 
         void DrawCredit()
         {
-            float p = Mathf.Clamp01((_t - CreditStart) / 0.55f);
+            float p = MobileMode.Enabled ? PixelUi.Arrival((_t-.24f)/.36f) : Mathf.Clamp01((_t - CreditStart) / 0.55f);
             if (p <= 0f)
                 return;
 
             // 这行是淡色署名：亮色主题下白字在浅底上看不见，换成深灰
             _creditStyle.normal.textColor = UiSkin.Current == UiSkin.Theme.Light
-                ? new Color(0.42f, 0.47f, 0.55f, p * 0.9f)
+                ? new Color(0.91f, 1f, 0.92f, p)
                 : new Color(1f, 1f, 1f, p * 0.85f);
             float creditW = WideTitle ? Screen.width * 0.5f : Screen.width;
+            float noteWidth = Mathf.Min(creditW,UiSkin.P(180));
+            DrawRect(new Rect((creditW-noteWidth)*.5f, Screen.height-UiSkin.P(62),noteWidth,UiSkin.P(28)),new Color(.04f,.1f,.12f,p*.68f));
             GUI.Label(new Rect(0f, Screen.height - UiSkin.P(62f), creditW, UiSkin.P(28f)),
                 "AGENTS辅助完成", _creditStyle);
         }
@@ -810,19 +870,26 @@ namespace MinecraftTetris
                 : new Color(0f, 0f, 0f, 0.72f * dim);
             DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), dimColor);
 
-            // 页面切换：从右侧轻轻滑进来一小段（34 设计像素，0.2 秒）；关闭时反向滑出去。
-            // 只挪 GUI.matrix 不动布局 —— 控件的点击判定跟着矩阵走，滑完照样点得动。
-            // 没做淡入：各页里到处 DrawRect（自己会把 GUI.color 复位成白色），
-            // 全局淡入半路就断了，滑入这一下已经够「切换感」。
             float k = Mathf.Clamp01(_pageT / PageMotionTime);
-            float ease = Mathf.SmoothStep(0f, 1f, k);
-            float offset = (1f - ease) * Pg(34f) * _pageDir;
-            if (_closing)
-                offset = Mathf.SmoothStep(0f, 1f, closeK) * Pg(34f);
-
+            float remain = _closing ? closeK*closeK : Mathf.Pow(1-k,3);
+            float offset = remain * Pg(54f) * (_closing ? 1 : _pageDir);
             Matrix4x4 matBack = GUI.matrix;
-            if (Mathf.Abs(offset) > 0.01f)
-                GUI.matrix = matBack * Matrix4x4.Translate(new Vector3(offset, 0f, 0f));
+            Color panelColor = GUI.color;
+            if (MobileMode.Enabled)
+            {
+                float distance = Mathf.Min(Screen.width,Screen.height)*.032f;
+                float outT = Mathf.SmoothStep(0,1,closeK);
+                float x = _closing ? 0 : distance*_pageDir*remain;
+                float y = _closing ? distance*outT : 0;
+                GUI.matrix = matBack * Matrix4x4.Translate(new Vector3(x,y,0));
+                GUI.color = panelColor * new Color(1,1,1,_closing ? 1-outT : 1-.55f*remain);
+            }
+            else if (remain > .001f)
+            {
+                GUI.matrix = matBack * Matrix4x4.Translate(new Vector3(offset,0f,0f));
+                GUIUtility.ScaleAroundPivot(Vector2.one*(1-.045f*remain),
+                    new Vector2(Screen.width*.5f,Screen.height*.5f));
+            }
 
             // 离开创意工坊（或已经改完名）就把 HTML 输入浮层收掉，别让它飘在别的页面上
             if (WebGLTextInput.Active && (_page != SettingsPage.Workshop || !_renaming))
@@ -868,7 +935,9 @@ namespace MinecraftTetris
                     break;
             }
 
+            if (!_closing) PixelUi.Sweep(_panelBounds,k,_pageDir);
             GUI.matrix = matBack;
+            GUI.color = panelColor;
         }
 
         /// <summary>
@@ -1058,6 +1127,11 @@ namespace MinecraftTetris
                     : UiSkin.Theme.Light;
             });
 
+            if (MobileMode.Enabled)
+            {
+                labels.Add(PerfOverlay.Enabled ? "性能角标：开" : "性能角标：关");
+                acts.Add(() => PerfOverlay.Enabled = !PerfOverlay.Enabled);
+            }
             DrawGroupPage("屏幕", labels.ToArray(), acts.ToArray());
         }
 
@@ -2657,14 +2731,9 @@ namespace MinecraftTetris
 
         void DrawPanel(Rect r)
         {
-            DrawRect(r, UiSkin.PanelSolid);
-            Color border = UiSkin.PanelBorder;
-            DrawRect(new Rect(r.x, r.y, r.width, 1f), border);
-            DrawRect(new Rect(r.x, r.yMax - 1f, r.width, 1f), border);
-            DrawRect(new Rect(r.x, r.y, 1f, r.height), border);
-            DrawRect(new Rect(r.xMax - 1f, r.y, 1f, r.height), border);
+            _panelBounds = r;
+            PixelUi.Panel(r,UiSkin.PanelSolid);
         }
-
 
         // ---------- 创意工坊 ----------
 
@@ -3123,7 +3192,7 @@ namespace MinecraftTetris
                 ? new Color(0.74f, 0.84f, 0.96f, 0.98f)
                 : new Color(0.10f, 0.12f, 0.15f, 0.98f));
 
-            _subStyle = MakeStyle(30, UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Normal);
+            _subStyle = MakeStyle(16, UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Normal);
             _creditStyle = MakeStyle(17, UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Normal);
             _panelTitleStyle = MakeStyle(32, UiSkin.TextPrimary, TextAnchor.MiddleCenter, FontStyle.Bold);
             _rowLabelStyle = MakeStyle(18, UiSkin.TextSecondary, TextAnchor.MiddleLeft, FontStyle.Normal);
@@ -3266,7 +3335,8 @@ namespace MinecraftTetris
         {
             InitMotes();
 
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (Event.current.type != EventType.Repaint) return;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _moteT += dt;
 
             float w = Screen.width;
@@ -3308,7 +3378,7 @@ namespace MinecraftTetris
         static void DrawRect(Rect r, Color c)
         {
             Color prev = GUI.color;
-            GUI.color = c;
+            GUI.color = MobileMode.Enabled ? prev*c : c;
             GUI.DrawTexture(r, Texture2D.whiteTexture);
             GUI.color = prev;
         }

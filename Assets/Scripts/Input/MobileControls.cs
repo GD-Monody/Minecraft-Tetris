@@ -154,6 +154,7 @@ namespace MinecraftTetris
             for (int i = 0; i < Slots; i++)
                 _finger[i] = -1;
             Layout();
+            for (int i=0;i<Slots;i++) Cap((Act)i,Light);
         }
 
         void Update()
@@ -449,7 +450,7 @@ namespace MinecraftTetris
         {
             float bw = (block.width - gap * (_cols - 1)) / _cols;
             float bh = (block.height - gap * (_rows - 1)) / _rows;
-            // 圆钮直径（DrawSlot 里是 min(cell) * 0.94）：左侧按它对齐
+            // 左侧十字键以右侧键位的短边为基准
             _btnDia = Mathf.Min(bw, bh) * 0.94f;
 
             for (int i = 0; i < GridSlots; i++)
@@ -465,7 +466,7 @@ namespace MinecraftTetris
             }
         }
 
-        /// <summary>十字移动键摆在拖动区正中：四个圆钮，正中留空。</summary>
+        /// <summary>十字移动键摆在拖动区正中：四个方向键，正中留空。</summary>
         void LayoutDpad()
         {
             if (GameSettings.MoveStyle != GameSettings.MoveDpad)
@@ -571,15 +572,26 @@ namespace MinecraftTetris
             if (Locked)
                 return;   // 暂停 / 已结束：按键照旧画着（画面不重排），但不接输入
 
-            for (int i = 0; i < Slots; i++)
+            // Keep the generous touch rectangles. At a shared corner, use
+            // the nearest key, independent of which finger arrived first.
+            int hit = -1;
+            float nearest = float.PositiveInfinity;
+            for (int i=0; i<Slots; i++)
             {
-                if (!_enabled[i] || _finger[i] >= 0 || !_slot[i].Contains(p))
-                    continue;
-
-                _finger[i] = finger;
-                _next[i] = Time.unscaledTime
-                    + (IsRepeatAct(_act[i]) ? MoveFirstDelay : SoftRepeat);
-                Fire(i);
+                if (!_enabled[i] || !_slot[i].Contains(p)) continue;
+                float distance = (_slot[i].center-p).sqrMagnitude;
+                if (distance>=nearest) continue;
+                nearest = distance;
+                hit = i;
+            }
+            if (hit>=0)
+            {
+                if (_finger[hit]>=0) return;
+                _finger[hit] = finger;
+                _pressUntil[hit] = Time.unscaledTime + .075f;
+                _next[hit] = Time.unscaledTime
+                    + (IsRepeatAct(_act[hit]) ? MoveFirstDelay : SoftRepeat);
+                Fire(hit);
                 return;
             }
 
@@ -713,7 +725,8 @@ namespace MinecraftTetris
 
         void DrawControls()
         {
-            if (!Visible || !UiSkin.WorthDrawing())
+            // 输入在 Read 中独立处理，固定坐标的触控图形不需要 Layout 或鼠标事件。
+            if (!Visible || Event.current.type != EventType.Repaint)
                 return;
 
             UiSkin.Apply();
@@ -725,8 +738,11 @@ namespace MinecraftTetris
             if (!Paused)
             {
                 Rect strip = new Rect(0f, Screen.height - _stripH, Screen.width, _stripH);
-                Fill(strip, UiSkin.StripFill);
-                Fill(new Rect(0f, strip.y, Screen.width, 1f), UiSkin.AccentSoft);
+                if (_stripH>0)
+                {
+                    Fill(strip, UiSkin.StripFill);
+                    Fill(new Rect(0f, strip.y, Screen.width, 1f), UiSkin.AccentSoft);
+                }
 
                 DrawPad();
 
@@ -745,467 +761,186 @@ namespace MinecraftTetris
             DrawUndo();
         }
 
-        /// <summary>
-        /// 「撤销」键：没得撤、或者暂停 / 结算期间都压暗，但不隐藏（位置稳定，不会跳）。
-        ///
-        /// 之前只判「有没有上一步」，没判暂停 —— 暂停面板盖上来以后这颗键还是亮的、还能点，
-        /// 跟旁边一片灰掉的按键完全不一样，也和「暂停了就别再动棋盘」对不上。
-        /// </summary>
-        void DrawUndo()
+        // One small cached sprite per action and theme. The same sprite follows
+        // the finger vertically, leaving hit testing and repeat timing untouched.
+        const int CapSize = 40;
+        static readonly Texture2D[,] Caps = new Texture2D[2, 13];
+        readonly float[] _travel = new float[Slots];
+        readonly float[] _pressUntil = new float[Slots];
+        static Color Brand { get { return new Color(.39f,.92f,.59f); } }
+
+        static Texture2D Cap(Act a, bool light)
         {
-            if (_undoRect.width <= 0f)
-                return;
+            int theme = light ? 1 : 0;
+            var cached = Caps[theme,(int)a];
+            if (cached != null) return cached;
+            bool hard = a == Act.Hard;
+            bool move = a >= Act.MoveL && a <= Act.MoveNear;
+            bool roll = a == Act.InL || a == Act.InR;
+            Color tint = hard ? new Color(1,.66f,.27f) :
+                a == Act.Soft ? new Color(.36f,.81f,1) :
+                roll ? new Color(1,.85f,.43f) : Brand;
+            Color surface = light ? new Color(.98f,.99f,1) : new Color(.08f,.14f,.15f);
+            Color face = hard ? tint : Color.Lerp(surface,tint,move ? .32f : a == Act.None ? .03f : .12f);
+            Color rim = Color.Lerp(face,tint,.62f) * (light ? .68f : .88f);
+            rim.a = 1;
+            Color shadow = Color.Lerp(rim,new Color(.025f,.055f,.11f),.46f);
+            Color ink = hard ? new Color(.25f,.115f,.035f) :
+                light ? Color.Lerp(new Color(.025f,.065f,.15f),tint,.24f) : Color.Lerp(tint,Color.white,.46f);
+            var px = new Color32[CapSize*CapSize];
+            for (int y=0; y<CapSize; y++)
+                for (int x=0; x<CapSize; x++)
+                {
+                    int dx = Mathf.Min(x,39-x);
+                    int dy = Mathf.Min(y,39-y);
+                    if (dx+dy<3) continue;
+                    Color col = y>=35 ? shadow : rim;
+                    int edge = Mathf.Min(y,35-y);
+                    if (dx>=2 && edge>=2 && dx+edge>=3+1)
+                    {
+                        col = Color.Lerp(face,shadow,.075f*y/35);
+                        if (y<=3 || x==2) col = Color.Lerp(col,Color.white,light ? .52f : .22f);
+                        if (y>=32 || x==37) col = Color.Lerp(col,rim,.38f);
+                    }
+                    px[(39-y)*40+x] = col;
+                }
 
-            bool can = CanUndo != null && CanUndo() && !Locked;
-            Fill(_undoRect, can
-                ? (Light ? new Color(1f, 1f, 1f, 0.88f) : new Color(0.11f, 0.13f, 0.18f, 0.8f))
-                : (Light ? new Color(1f, 1f, 1f, 0.34f) : new Color(0.11f, 0.13f, 0.18f, 0.28f)));
-            Border(_undoRect, new Color(UiSkin.Accent.r, UiSkin.Accent.g, UiSkin.Accent.b,
-                can ? 0.32f : 0.12f));
-
-            // 字也要压暗：上面的 Fill / Border 只管底色和边框，文字用的是 _pauseStyle 里的固定颜色，
-            // 光改底色的话会变成「浅框 + 黑字」，比旁边灰掉的「层次图」显眼得多。
-            Color oldColor = GUI.color;
-            if (!can)
-                GUI.color = new Color(1f, 1f, 1f, 0.42f);
-            GUI.Label(_undoRect, "撤销", _pauseStyle);
-            GUI.color = oldColor;
+            // Pixel strokes in top-left coordinates. Each path is rasterized only once.
+            void Line(int x0,int y0,int x1,int y1)
+            {
+                int steps = Mathf.Max(Mathf.Abs(x1-x0),Mathf.Abs(y1-y0));
+                for (int i=0;i<=steps;i++)
+                {
+                    int x = Mathf.RoundToInt(Mathf.Lerp(x0,x1,(float)i/steps));
+                    int y = Mathf.RoundToInt(Mathf.Lerp(y0,y1,(float)i/steps));
+                    for (int v=-1;v<=2;v++)
+                        for (int u=-1;u<=2;u++)
+                            px[(39-y-v)*40+x+u] = ink;
+                }
+            }
+            if (move || a==Act.PitchUp || a==Act.PitchDown || a==Act.YawL || a==Act.YawR)
+            {
+                bool vert = a==Act.MoveAway || a==Act.MoveNear || a==Act.PitchUp || a==Act.PitchDown;
+                int sign = a==Act.MoveL || a==Act.MoveAway || a==Act.YawL || a==Act.PitchUp ? -1 : 1;
+                void Axis(int x,int y,int u,int v)
+                {
+                    if (vert) Line(19+y,17+x*sign,19+v,17+u*sign);
+                    else Line(19+x*sign,17+y,19+u*sign,17+v);
+                }
+                if (move) Axis(-9,0,8,0);
+                else
+                {
+                    Axis(-9,6,-9,1);
+                    Axis(-9,1,-5,-3);
+                    Axis(-5,-3,9,-3);
+                }
+                int h = move ? 0 : -3;
+                Axis(9,h,3,h-6);
+                Axis(9,h,3,h+6);
+            }
+            else if (roll)
+            {
+                int X(int x) => a==Act.InL ? x : 38-x;
+                Line(X(10),15,X(16),9);
+                Line(X(16),9,X(24),9);
+                Line(X(24),9,X(29),14);
+                Line(X(29),14,X(29),21);
+                Line(X(29),21,X(24),26);
+                Line(X(24),26,X(16),26);
+                Line(X(10),9,X(10),16);
+                Line(X(10),16,X(17),16);
+            }
+            else if (a==Act.Soft || hard)
+            {
+                void Chevron(int y)
+                {
+                    Line(10,y,19,y+7);
+                    Line(19,y+7,28,y);
+                }
+                if (hard) { Chevron(8); Chevron(17); Line(10,29,28,29); }
+                else { Line(9,10,29,10); Line(9,10,19,25); Line(29,10,19,25); }
+            }
+            var tex = new Texture2D(40,40,TextureFormat.RGBA32,false)
+                { name="Touch "+a, filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp,
+                  hideFlags=HideFlags.HideAndDontSave };
+            tex.SetPixels32(px);
+            tex.Apply(false,!Application.isEditor);
+            return Caps[theme,(int)a] = tex;
         }
 
         void DrawPad()
         {
-            // 十字键模式下这块只是「摆方向的空地」，画个框反而像一块没用的面板，
-            // 直接不画；滑动模式才需要它提示「这儿能划」。
-            if (GameSettings.MoveStyle == GameSettings.MoveDpad)
-                return;
-
+            if (GameSettings.MoveStyle == GameSettings.MoveDpad) return;
             bool active = _padFinger >= 0;
-            Fill(_pad, Light
-                ? (active ? new Color(0.74f, 0.86f, 1f, 0.55f) : new Color(1f, 1f, 1f, 0.45f))
-                : (active ? new Color(0.12f, 0.17f, 0.24f, 0.55f) : new Color(0.09f, 0.11f, 0.15f, 0.5f)));
-            Border(_pad, new Color(UiSkin.Accent.r, UiSkin.Accent.g, UiSkin.Accent.b, active ? 0.65f : 0.22f));
-
+            float d = Mathf.Min(_pad.width,_pad.height);
+            Color ink = Light ? new Color(.1f,.31f,.43f) : Brand;
+            var old = GUI.color;
+            GUI.color = new Color(1,1,1,active ? .94f : .74f);
+            GUI.DrawTexture(_pad,Cap(Act.None,Light));
+            GUI.color = old;
+            Vector2 c = _pad.center;
+            float s = Mathf.Max(1,Mathf.Round(d*.027f));
+            ink.a = active ? .85f : .5f;
+            for (int i=-2; i<=2; i++)
+            {
+                float reach = d*.285f-Mathf.Abs(i)*s;
+                for (int sign=-1;sign<=1;sign+=2)
+                {
+                    Fill(new Rect(c.x+sign*reach-s*.5f,c.y+(i-.5f)*s,s,s),ink);
+                    if (CanDepth) Fill(new Rect(c.x+(i-.5f)*s,c.y+sign*reach-s*.5f,s,s),ink);
+                }
+            }
+            Vector2 pos = active ? c+Vector2.ClampMagnitude(_padLast-c,d*.34f) : c;
+            Fill(new Rect(pos.x-2*s,pos.y-2*s,4*s,4*s),ink);
         }
 
-        /// <summary>
-        /// 圆形按键：一圈淡描边 + 实心圆底 + 中间的符号。
-        /// 原来画的是方框，四角硬邦邦地压在通栏里，和整体风格不搭。
-        /// </summary>
         void DrawSlot(int i)
         {
-            bool down = _finger[i] >= 0;
-            bool hot = _act[i] == Act.Hard;
-
+            bool held = _finger[i]>=0 || Time.unscaledTime<_pressUntil[i];
+            float k = _travel[i] = Mathf.MoveTowards(_travel[i],held ? 1 : 0,
+                Time.unscaledDeltaTime*(held ? 25 : 10));
             Rect cell = _slot[i];
-            float d = Mathf.Min(cell.width, cell.height) * 0.94f;
-            var box = new Rect(cell.center.x - d * 0.5f, cell.center.y - d * 0.5f, d, d);
-
-            Color fill = down
-                ? (Light ? new Color(0.72f, 0.85f, 1f, 0.98f) : new Color(0.22f, 0.50f, 0.70f, 0.95f))
-                : (Light ? new Color(1f, 1f, 1f, 0.92f) : new Color(0.12f, 0.15f, 0.20f, 0.92f));
-
-            // 硬降是最高频的一下，给个暖色，一眼能找到
-            if (hot)
+            if (i>=GridSlots && _enabled[DirUp])
             {
-                fill = down
-                    ? new Color(0.88f, 0.50f, 0.22f, 0.98f)
-                    : (Light ? new Color(1f, 0.93f, 0.87f, 0.98f) : new Color(0.30f, 0.18f, 0.10f, 0.95f));
+                // A square cap must fit between adjacent arms of the cross.
+                Vector2 arm = cell.center-_pad.center;
+                Vector2 center = _pad.center+arm*1.03f;
+                float side = Mathf.Min(cell.width,Mathf.Max(Mathf.Abs(arm.x),Mathf.Abs(arm.y))*.99f);
+                cell = new Rect(center.x-side*.5f,center.y-side*.5f,side,side);
             }
-
-            Color rim = hot
-                ? new Color(1f, 0.60f, 0.30f, down ? 0.95f : 0.55f)
-                : new Color(UiSkin.Accent.r, UiSkin.Accent.g, UiSkin.Accent.b, down ? 0.95f : 0.34f);
-
-            float rimW = Mathf.Max(1.6f, d * 0.040f);
-            DrawDisc(box, rim);
-            DrawDisc(new Rect(box.x + rimW, box.y + rimW, d - rimW * 2f, d - rimW * 2f), fill);
-
-            Color ink = Light
-                ? new Color(0.14f, 0.18f, 0.24f, down ? 0.95f : 0.82f)
-                : new Color(0.88f, 0.94f, 1f, down ? 0.95f : 0.84f);
-            DrawSymbol(box, _act[i], ink);
-        }
-
-        /// <summary>画一个圆（用带抗锯齿的圆盘贴图拉伸）。</summary>
-        static void DrawDisc(Rect r, Color c)
-        {
+            float d = Mathf.Min(cell.width,cell.height)*.96f;
+            float h = d*(1-.085f*k);
+            float w = Mathf.Min(cell.width*.96f,d*1.15f)*(1-.025f*k);
+            var box = new Rect(Mathf.Round(cell.center.x-w*.5f),Mathf.Round(cell.center.y+d*.5f-h),
+                Mathf.Round(w),Mathf.Round(h));
             Color old = GUI.color;
-            GUI.color = c;
-            GUI.DrawTexture(r, DiscTexture);
+            GUI.color = Color.Lerp(old,new Color(.74f,.9f,1),k);
+            GUI.DrawTexture(box,Cap(_act[i],Light));
             GUI.color = old;
         }
 
-        // ── 符号 ──────────────────────────────────────────────────────────
-
-        /// <summary>按键上一律画符号，不写文字。</summary>
-        void DrawSymbol(Rect r, Act a, Color c)
+        void TopKey(Rect r,string label,bool enabled,bool lit)
         {
-            switch (a)
-            {
-                // 平移用「带杆的箭头」（←→↑↓），和降落那些实心三角分得开
-                case Act.MoveL:
-                    DrawLineArrow(r, 180f, c);
-                    break;
-                case Act.MoveR:
-                    DrawLineArrow(r, 0f, c);
-                    break;
-                case Act.MoveAway:
-                    DrawLineArrow(r, -90f, c);
-                    break;
-                case Act.MoveNear:
-                    DrawLineArrow(r, 90f, c);
-                    break;
-
-                case Act.Soft:
-                    // 空心三角：硬降是实心双箭、平移是实心单箭，
-                    // 软降再来一个实心单箭就分不清了（实测两个 ▼ 挨着摆没法认）
-                    DrawHollow(r, c);
-                    break;
-
-                case Act.Hard:
-                    DrawDown(r, 2, c);
-                    break;
-
-                // 面内的圈画成圆的
-                case Act.InL:
-                    DrawArc(r, false, 1f, 1f, c);
-                    break;
-                case Act.InR:
-                    // 开口朝上看着别扭，整块逆时针转 90 度
-                    DrawArc(r, true, 1f, 1f, c, -90f);
-                    break;
-
-                // 俯视 / 前后翻：图标按用户要求换成箭头，动作仍是绕轴旋转
-                case Act.YawL:
-                    DrawLineArrow(r, 180f, c);
-                    break;
-                case Act.YawR:
-                    DrawLineArrow(r, 0f, c);
-                    break;
-                case Act.PitchUp:
-                    DrawLineArrow(r, -90f, c);
-                    break;
-                case Act.PitchDown:
-                    DrawLineArrow(r, 90f, c);
-                    break;
-            }
+            Color old = GUI.color;
+            GUI.color = new Color(1,1,1,enabled ? 1 : .48f);
+            GUI.DrawTexture(r,Cap(Act.None,Light));
+            if (lit) Fill(new Rect(r.x+r.width*.22f,r.y+r.height*.75f,r.width*.56f,r.height*.05f),Brand);
+            r.y -= r.height*.045f;
+            GUI.Label(r,label,_pauseStyle);
+            GUI.color = old;
         }
 
-        /// <summary>带杆的箭头（←→↑↓），0 度朝右。整块绕中心旋转到指定角度。</summary>
-        void DrawLineArrow(Rect r, float deg, Color c)
+        void DrawUndo()
         {
-            float side = Mathf.Min(r.width, r.height) * 0.62f;
-            var box = new Rect(r.center.x - side * 0.5f, r.center.y - side * 0.5f, side, side);
-
-            Matrix4x4 old = GUI.matrix;
-            // 注意 GUI 坐标 y 朝下：正角度是顺时针，所以「朝上」得用 -90
-            GUIUtility.RotateAroundPivot(deg, box.center);
-
-            Color oc = GUI.color;
-            GUI.color = c;
-            GUI.DrawTexture(box, LineArrowTexture);
-            GUI.color = oc;
-            GUI.matrix = old;
+            if (_undoRect.width<=0) return;
+            TopKey(_undoRect,"撤销",CanUndo!=null && CanUndo() && !Locked,false);
         }
-
-        /// <summary>空心的向下三角（软降）。</summary>
-        void DrawHollow(Rect r, Color c)
-        {
-            float side = Mathf.Min(r.width, r.height) * 0.50f;
-            var box = new Rect(r.center.x - side * 0.5f, r.center.y - side * 0.5f, side, side);
-
-            Matrix4x4 old = GUI.matrix;
-            GUIUtility.RotateAroundPivot(180f, box.center);
-
-            Color oc = GUI.color;
-            GUI.color = c;
-            GUI.DrawTexture(box, HollowTriangle);
-            GUI.color = oc;
-            GUI.matrix = old;
-        }
-
-        /// <summary>单个三角箭头：dir 0 上 / 1 下 / 2 左 / 3 右。</summary>
-        void DrawArrow(Rect r, int dir, Color c)
-        {
-            float side = Mathf.Min(r.width, r.height) * 0.50f;
-            var box = new Rect(r.center.x - side * 0.5f, r.center.y - side * 0.5f, side, side);
-
-            Matrix4x4 old = GUI.matrix;
-            // GUI 坐标 y 朝下，正角度是顺时针：左边那颗要指左，得逆时针转 90
-            float deg = dir == 0 ? 0f : dir == 1 ? 180f : dir == 2 ? -90f : 90f;
-            GUIUtility.RotateAroundPivot(deg, box.center);
-
-            Color oc = GUI.color;
-            GUI.color = c;
-            GUI.DrawTexture(box, ArrowTexture);
-            GUI.color = oc;
-            GUI.matrix = old;
-        }
-
-        /// <summary>向下的箭头：n = 1 单个（软降），n = 2 两个叠着（硬降）。</summary>
-        void DrawDown(Rect r, int n, Color c)
-        {
-            float side = Mathf.Min(r.width, r.height) * (n == 1 ? 0.44f : 0.30f);
-            float gap = n == 1 ? 0f : side * 0.35f;
-            float totalH = side * n + gap * (n - 1);
-
-            Color oc = GUI.color;
-            GUI.color = c;
-            for (int i = 0; i < n; i++)
-            {
-                float y = r.center.y - totalH * 0.5f + i * (side + gap);
-                var box = new Rect(r.center.x - side * 0.5f, y, side, side);
-                Matrix4x4 old = GUI.matrix;
-                GUIUtility.RotateAroundPivot(180f, box.center);
-                GUI.DrawTexture(box, ArrowTexture);
-                GUI.matrix = old;
-            }
-            GUI.color = oc;
-        }
-
-        /// <summary>圆弧 + 箭头，表示「转」。aspect 把圆压成椭圆，用来区分转哪根轴。</summary>
-        void DrawArc(Rect r, bool cw, float aspectX, float aspectY, Color c, float rotDeg = 0f)
-        {
-            float side = Mathf.Min(r.width, r.height) * 0.54f;
-            var box = new Rect(r.center.x - side * aspectX * 0.5f,
-                r.center.y - side * aspectY * 0.5f,
-                side * aspectX, side * aspectY);
-
-            Color oc = GUI.color;
-            GUI.color = c;
-
-            if (Mathf.Abs(rotDeg) > 0.01f)
-            {
-                // 绕按钮中心整体转一下：符号的开口朝向按视觉再调（用户指定）
-                Matrix4x4 old = GUI.matrix;
-                GUIUtility.RotateAroundPivot(rotDeg, r.center);
-                GUI.DrawTexture(box, cw ? ArcCw : ArcCcw);
-                GUI.matrix = old;
-            }
-            else
-            {
-                GUI.DrawTexture(box, cw ? ArcCw : ArcCcw);
-            }
-            GUI.color = oc;
-        }
-
-        // ── 程序生成的贴图 ────────────────────────────────────────────────
-        //
-        // 一律 64×64、每像素 3×3 超采样。原来用 32×32 逐像素硬判决，放大之后
-        // 圆弧全是台阶，用户直接说「太丑」—— 抗锯齿是必须的。
-
-        const int TexSize = 64;
-        const int TesSs = 3;
-
-        static Texture2D NewTex()
-        {
-            return new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-            };
-        }
-
-        /// <summary>把「某点是否在形状里」的判定按 3×3 超采样铺成一张贴图。</summary>
-        delegate bool ShapeTest(float x, float y);
-
-        static Texture2D BuildShape(ShapeTest test)
-        {
-            Texture2D tex = NewTex();
-            var px = new Color32[TexSize * TexSize];
-            float step = 1f / TesSs;
-            for (int y = 0; y < TexSize; y++)
-            {
-                for (int x = 0; x < TexSize; x++)
-                {
-                    float a = 0f;
-                    for (int sy = 0; sy < TesSs; sy++)
-                    {
-                        for (int sx = 0; sx < TesSs; sx++)
-                        {
-                            if (test(x + (sx + 0.5f) * step, y + (sy + 0.5f) * step))
-                                a += 1f / (TesSs * TesSs);
-                        }
-                    }
-                    px[y * TexSize + x] = new Color(1f, 1f, 1f, a);
-                }
-            }
-            tex.SetPixels32(px);
-            tex.Apply();
-            return tex;
-        }
-
-        static Texture2D _discTex;
-
-        /// <summary>实心圆，用来画圆形按键。</summary>
-        static Texture2D DiscTexture
-        {
-            get
-            {
-                if (_discTex != null)
-                    return _discTex;
-
-                float c = (TexSize - 1) * 0.5f;
-                float rMax = c - 0.6f;
-                _discTex = BuildShape(delegate (float x, float y)
-                {
-                    float dx = x - c, dy = y - c;
-                    return dx * dx + dy * dy <= rMax * rMax;
-                });
-                return _discTex;
-            }
-        }
-
-        static Texture2D _arrowTex;
-
-        /// <summary>朝上的实心三角。转 180 度就是向下的降落箭头。</summary>
-        static Texture2D ArrowTexture
-        {
-            get
-            {
-                if (_arrowTex != null)
-                    return _arrowTex;
-
-                _arrowTex = BuildShape(delegate (float x, float y)
-                {
-                    // 注意 SetPixels 的 y = 0 是贴图**底部**，所以 v 越大越靠上
-                    float u = x / TexSize - 0.5f;
-                    float v = y / TexSize;
-                    const float baseV = 0.12f, tipV = 0.90f;
-                    if (v < baseV || v > tipV)
-                        return false;
-                    float t = (v - baseV) / (tipV - baseV);
-                    return Mathf.Abs(u) <= 0.42f * (1f - t);
-                });
-                return _arrowTex;
-            }
-        }
-
-        static Texture2D _lineArrowTex;
-
-        /// <summary>带杆的箭头，朝右：一根横杆 + 末端三角头。</summary>
-        static Texture2D LineArrowTexture
-        {
-            get
-            {
-                if (_lineArrowTex != null)
-                    return _lineArrowTex;
-
-                float cy = (TexSize - 1) * 0.5f;
-                const float shaftFrom = 11f;
-                const float shaftTo = 41f;
-                const float tipX = 55f;
-                const float halfShaft = 3.0f;
-                const float headHalf = 10.0f;
-
-                _lineArrowTex = BuildShape(delegate (float x, float y)
-                {
-                    if (x >= shaftFrom && x <= shaftTo && Mathf.Abs(y - cy) <= halfShaft)
-                        return true;
-                    return PointInTri(x, y,
-                        tipX, cy,
-                        shaftTo - 1f, cy - headHalf,
-                        shaftTo - 1f, cy + headHalf);
-                });
-                return _lineArrowTex;
-            }
-        }
-
-        static Texture2D _hollowTex;
-
-        /// <summary>空心的向上三角：外三角减去缩小的内三角，剩下一条边。</summary>
-        static Texture2D HollowTriangle
-        {
-            get
-            {
-                if (_hollowTex != null)
-                    return _hollowTex;
-
-                _hollowTex = BuildShape(delegate (float x, float y)
-                {
-                    return InTriUp(x, y, 1f) && !InTriUp(x, y, 0.66f);
-                });
-                return _hollowTex;
-            }
-        }
-
-        /// <summary>朝上三角的判定；shrink 越小，三角越往里缩（用来挖空心）。</summary>
-        static bool InTriUp(float x, float y, float shrink)
-        {
-            float u = (x / TexSize - 0.5f) / shrink;
-            float v = (y / TexSize - 0.5f) / shrink + 0.5f;
-            const float baseV = 0.12f, tipV = 0.90f;
-            if (v < baseV || v > tipV)
-                return false;
-            float t = (v - baseV) / (tipV - baseV);
-            return Mathf.Abs(u) <= 0.42f * (1f - t);
-        }
-
-        static Texture2D _arcCw, _arcCcw;
-
-        static Texture2D ArcCw { get { return _arcCw != null ? _arcCw : (_arcCw = BuildArc(true)); } }
-        static Texture2D ArcCcw { get { return _arcCcw != null ? _arcCcw : (_arcCcw = BuildArc(false)); } }
-
-        /// <summary>圆弧 + 末端三角箭头，表示「转」。顺时针 / 逆时针各一张。</summary>
-        static Texture2D BuildArc(bool cw)
-        {
-            float cx = (TexSize - 1) * 0.5f;
-            float cy = (TexSize - 1) * 0.5f;
-            float radius = 21.0f;
-            float half = 3.9f;      // 弧线粗细的一半
-            float from = 58f;       // 起点角度
-            float sweep = 246f;     // 扫过的角度，剩下留给箭头
-
-            // 箭头落在弧的终点，沿切线方向外指
-            float endDeg = cw ? from - sweep : from + sweep;
-            float er = endDeg * Mathf.Deg2Rad;
-            float ex = cx + Mathf.Cos(er) * radius;
-            float ey = cy + Mathf.Sin(er) * radius;
-            float tDeg = cw ? endDeg - 90f : endDeg + 90f;
-            float tr = tDeg * Mathf.Deg2Rad;
-            float tx = Mathf.Cos(tr), ty = Mathf.Sin(tr);
-            float nx = -ty, ny = tx;
-            float tipX = ex + tx * 13.5f, tipY = ey + ty * 13.5f;
-            float b1x = ex - tx * 4.5f + nx * 9.6f, b1y = ey - ty * 4.5f + ny * 9.6f;
-            float b2x = ex - tx * 4.5f - nx * 9.6f, b2y = ey - ty * 4.5f - ny * 9.6f;
-
-            return BuildShape(delegate (float x, float y)
-            {
-                float dx = x - cx, dy = y - cy;
-                float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                if (Mathf.Abs(dist - radius) <= half)
-                {
-                    float ang = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
-                    float t = Mathf.Repeat(cw ? from - ang : ang - from, 360f);
-                    if (t <= sweep)
-                        return true;
-                }
-                return PointInTri(x, y, tipX, tipY, b1x, b1y, b2x, b2y);
-            });
-        }
-
-        static bool PointInTri(float px, float py,
-            float ax, float ay, float bx, float by, float cx, float cy)
-        {
-            float d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
-            float d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
-            float d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
-            bool neg = d1 < 0f || d2 < 0f || d3 < 0f;
-            bool pos = d1 > 0f || d2 > 0f || d3 > 0f;
-            return !(neg && pos);
-        }
-
-        // ── 暂停键与样式 ──────────────────────────────────────────────────
 
         void DrawPause()
         {
-            Fill(_pauseRect, Paused
-                ? (Light ? new Color(0.72f, 0.86f, 1f, 0.95f) : new Color(0.16f, 0.26f, 0.34f, 0.92f))
-                : (Light ? new Color(1f, 1f, 1f, 0.88f) : new Color(0.11f, 0.13f, 0.18f, 0.8f)));
-            Border(_pauseRect, new Color(UiSkin.Accent.r, UiSkin.Accent.g, UiSkin.Accent.b, Paused ? 0.7f : 0.3f));
-            // 暂停中这颗键就是「继续」——字不换的话，玩家会以为它点不动
-            GUI.Label(_pauseRect, Paused ? "继续" : "暂停", _pauseStyle);
+            TopKey(_pauseRect,Paused ? "继续" : "暂停",true,Paused);
         }
+
 
         void EnsureStyles()
         {
@@ -1239,14 +974,6 @@ namespace MinecraftTetris
             GUI.color = c;
             GUI.DrawTexture(r, Texture2D.whiteTexture);
             GUI.color = old;
-        }
-
-        static void Border(Rect r, Color c)
-        {
-            Fill(new Rect(r.x, r.y, r.width, 1f), c);
-            Fill(new Rect(r.x, r.yMax - 1f, r.width, 1f), c);
-            Fill(new Rect(r.x, r.y, 1f, r.height), c);
-            Fill(new Rect(r.xMax - 1f, r.y, 1f, r.height), c);
         }
     }
 }
