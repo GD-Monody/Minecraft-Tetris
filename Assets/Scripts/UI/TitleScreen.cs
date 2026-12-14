@@ -75,7 +75,7 @@ namespace MinecraftTetris
         /// </summary>
         public bool IntroSettled
         {
-            get { return Visible && _t >= BtnStart + 8 * 0.09f + 0.5f; }
+            get { return Visible && _t >= (MobileMode.Enabled ? .60f : BtnStart + 8 * 0.09f + 0.5f); }
         }
         public bool ShowSettings;
 
@@ -664,6 +664,19 @@ namespace MinecraftTetris
             float targetY = WideTitle
                 ? (Screen.height - titleH) * 0.42f
                 : TitleTopY();
+            if (MobileMode.Enabled)
+            {
+                float fade = PixelUi.Arrival((_t-TitleStart)/.42f);
+                Rect logo = new Rect(left,targetY+(1-fade)*UiSkin.P(15),titleW,titleH);
+                Color old = GUI.color;
+                bool day = UiSkin.Light;
+                GUI.color = day ? new Color(1,1,1,.6f*fade) : new Color(0,0,0,.68f*fade);
+                GUI.DrawTexture(new Rect(logo.x+scale*.25f,logo.y+scale*.25f,titleW,titleH),_titleTex);
+                GUI.color = day ? new Color(.11f,.16f,.23f,fade) : new Color(1,1,1,fade);
+                GUI.DrawTexture(logo,_titleTex);
+                GUI.color = old;
+                return;
+            }
 
             bool light = UiSkin.Current == UiSkin.Theme.Light;
 
@@ -762,7 +775,7 @@ namespace MinecraftTetris
 
         void DrawSub()
         {
-            float p = Mathf.Clamp01((_t - SubStart) / 0.7f);
+            float p = MobileMode.Enabled ? PixelUi.Arrival((_t-.18f)/.36f) : Mathf.Clamp01((_t - SubStart) / 0.7f);
             if (p <= 0f)
                 return;
 
@@ -837,7 +850,7 @@ namespace MinecraftTetris
             for (int i = 0; i < n; i++)
             {
                 float ti = BtnStart + i * 0.09f;
-                float p = Mathf.Clamp01((_t - ti) / 0.45f);
+                float p = MobileMode.Enabled ? PixelUi.Arrival((_t-.24f)/.36f) : Mathf.Clamp01((_t - ti) / 0.45f);
                 if (p <= 0f)
                     continue;
 
@@ -849,20 +862,20 @@ namespace MinecraftTetris
                 // 入场：弹性缩放 + 左右交替飞入。
                 // EaseOutBack 会过冲一点点（先冲过再退回来），按钮像"弹"到位；
                 // 原来是从右侧匀速滑进来，太平。奇偶交替方向则让一列按钮有节奏感。
-                float e = EaseOutBack(p);
-                float sc = 0.80f + 0.20f * e;
+                float e = MobileMode.Enabled ? p : EaseOutBack(p);
+                float sc = MobileMode.Enabled ? 1 : 0.80f + 0.20f * e;
                 float dir = (i % 2 == 0) ? -1f : 1f;
-                x += dir * (1f - e) * Screen.width * (WideTitle ? 0.30f : 0.09f);
-                y += (1f - e) * UiSkin.P(WideTitle ? 0f : 12f);
+                if (!MobileMode.Enabled) x += dir * (1f - e) * Screen.width * (WideTitle ? 0.30f : 0.09f);
+                y += (1f - e) * UiSkin.P(MobileMode.Enabled ? 18f : WideTitle ? 0f : 12f);
 
                 var rect = new Rect(x, y, lay.width, lay.height);
                 _menuRects[items[i].Key] = rect;      // 教程高亮用
 
                 Color prev = GUI.color;
                 Matrix4x4 prevMat = GUI.matrix;
-                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(p * 1.8f));
+                GUI.color = new Color(1f, 1f, 1f, MobileMode.Enabled ? p : Mathf.Clamp01(p * 1.8f));
                 // 以按钮中心缩放：文字跟着一起缩，否则字会从框里溢出来
-                GUIUtility.ScaleAroundPivot(new Vector2(sc, sc),
+                if (!MobileMode.Enabled) GUIUtility.ScaleAroundPivot(new Vector2(sc, sc),
                     new Vector2(rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f));
 
                 if (Event.current.type == EventType.Repaint)
@@ -903,7 +916,17 @@ namespace MinecraftTetris
             float remain = _closing ? closeK*closeK : Mathf.Pow(1-k,3);
             float offset = remain * Pg(54f) * (_closing ? 1 : _pageDir);
             Matrix4x4 matBack = GUI.matrix;
-            if (remain > .001f)
+            Color panelColor = GUI.color;
+            if (MobileMode.Enabled)
+            {
+                float distance = Mathf.Min(Screen.width,Screen.height)*.032f;
+                float outT = Mathf.SmoothStep(0,1,closeK);
+                float x = _closing ? 0 : distance*_pageDir*remain;
+                float y = _closing ? distance*outT : 0;
+                GUI.matrix = matBack * Matrix4x4.Translate(new Vector3(x,y,0));
+                GUI.color = panelColor * new Color(1,1,1,_closing ? 1-outT : 1-.55f*remain);
+            }
+            else if (remain > .001f)
             {
                 GUI.matrix = matBack * Matrix4x4.Translate(new Vector3(offset,0f,0f));
                 GUIUtility.ScaleAroundPivot(Vector2.one*(1-.045f*remain),
@@ -956,6 +979,7 @@ namespace MinecraftTetris
 
             if (!_closing) PixelUi.Sweep(_panelBounds,k,_pageDir);
             GUI.matrix = matBack;
+            GUI.color = panelColor;
         }
 
         /// <summary>
@@ -3661,7 +3685,7 @@ namespace MinecraftTetris
         static void DrawRect(Rect r, Color c)
         {
             Color prev = GUI.color;
-            GUI.color = c;
+            GUI.color = MobileMode.Enabled ? prev*c : c;
             GUI.DrawTexture(r, Texture2D.whiteTexture);
             GUI.color = prev;
         }

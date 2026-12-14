@@ -8,6 +8,35 @@ namespace MinecraftTetris
     /// </summary>
     public class Bootstrap : MonoBehaviour
     {
+        float _nextDisplayRead;
+        int _lowerMode;
+
+        // Android may still be on the launcher's 60 Hz mode during Start.
+        // Follow higher modes immediately. Confirm a lower reading before switching.
+        public static int DisplayTarget(int current, int reported, ref int lower)
+        {
+            if (reported < 30 || reported > 360) return current > 0 ? current : 60;
+            if (reported < current && lower != reported)
+            {
+                lower = reported;
+                return current;
+            }
+            lower = 0;
+            return reported;
+        }
+
+        void SyncMobileRefresh()
+        {
+            _nextDisplayRead = Time.unscaledTime + .5f;
+            var mode = Screen.currentResolution;
+            int hz = Mathf.Max(mode.refreshRate, Mathf.RoundToInt((float)mode.refreshRateRatio.value));
+            int before = Application.targetFrameRate;
+            int target = DisplayTarget(before,hz,ref _lowerMode);
+            if (target == before) return;
+            Application.targetFrameRate = target;
+            Debug.Log("[mobile] display " + hz + "Hz, target " + before + " -> " + target);
+        }
+
         public int SizeX = 10;
         public int SizeY = 20;
         public int SizeZ = 1;
@@ -168,32 +197,8 @@ namespace MinecraftTetris
                 // 直接按屏幕节拍出帧最顺，也不再需要降档。
                 QualitySettings.vSyncCount = 1;
                 QualitySettings.antiAliasing = 0;
-
-                // 刷新率取两个来源里**大的那个**。
-                // 2022.2 的 refreshRateRatio 是浮点、更准，但安卓上它报的是「当前显示模式」
-                // 的刷新率：应用没申请高刷时系统还挂在 60Hz 模式下，读到 60 就再也不升了
-                // （实测 90Hz 屏上被读成 60，角标一直显示「目标 60、实测 45」，
-                // 45 还是 90÷2 凑出来的，等于永远吃不到这块屏）。
-                // 整数版 refreshRate 在个别机型上又固定报 60。两个都读、取最大，再夹到 120。
-                float hzRatio = (float)Screen.currentResolution.refreshRateRatio.value;
-                float hzInt = Screen.currentResolution.refreshRate;
-                float hzF = Mathf.Max(hzRatio, hzInt);
-                if (hzF < 1f)
-                    hzF = 60f;
-                int hz = Mathf.RoundToInt(hzF);
-                if (hz < 30 || hz > 360) hz = 60;
-                Debug.Log("[mobile] 屏幕 " + hz + "Hz，画质档=" + QualitySettings.names[QualitySettings.GetQualityLevel()]);
                 Screen.sleepTimeout = SleepTimeout.NeverSleep;
-
-                // FramePacer 不再挂：vsync 跟着屏幕走之后没有「目标帧率」可降，
-                // 它的升降档逻辑只会和合成器打架（见上面 vSyncCount 的注释）。
-                // 类保留，以后真有跑不动的机型再按 GPU 耗时（而不是帧率）接回来。
-
-                // 但目标帧率必须显式设成屏幕刷新率：移动端 targetFrameRate 默认 -1，
-                // 含义是「省电锁 30」。撤掉 FramePacer 后没人再写它，-1 的 30fps
-                // 计时器就在帧头空等（真机探针：头 30ms / 尾 2.8ms，90Hz 屏跑 30fps）。
-                // vsync 理论上覆盖它，这条呈现路径上实际没有——两个都设才稳。
-                Application.targetFrameRate = hz;
+                SyncMobileRefresh();
             }
             _sfx = gameObject.AddComponent<SfxPlayer>();
             _music = gameObject.AddComponent<MusicPlayer>();
@@ -590,6 +595,8 @@ namespace MinecraftTetris
 
             // 放在最前面：窗口一变尺寸就让各系统进入降载状态，这一帧它们才吃得上。
             ResizeGuard.Tick();
+            if (MobileMode.Enabled && !ResizeGuard.Frozen && Time.unscaledTime >= _nextDisplayRead)
+                SyncMobileRefresh();
 
             if (_resizeTest)
                 TickResizeTest();
@@ -2542,8 +2549,8 @@ namespace MinecraftTetris
             // 先给整堆一个"从上面滑下来"的视觉起点，再按新内容刷新贴图
             if (_view != null)
             {
-                _view.BeginCollapse(rows);
                 _view.RefreshAll();
+                _view.BeginCollapse();
             }
 
             EmitClearParticles();
@@ -2562,12 +2569,15 @@ namespace MinecraftTetris
                 return;
 
             System.Collections.Generic.List<Grid.ClearedCell> cells = _loop.Grid.LastCleared;
-            for (int i = 0; i < cells.Count; i++)
+            // Keep normal row bursts intact. Distribute larger clears across the
+            // whole board without allocating thousands of particle objects in one frame.
+            int total = cells.Count * 4;
+            if (MobileMode.Enabled) total = Mathf.Min(total,200);
+            for (int i=0; i<cells.Count; i++)
             {
                 Grid.ClearedCell c = cells[i];
-                if (c.BlockId <= 0)
-                    continue;
-                _particles.EmitCell(c.X, c.Y, c.Z, c.BlockId, 4);
+                int n = (i+1)*total/cells.Count - i*total/cells.Count;
+                if (c.BlockId>0 && n>0) _particles.EmitCell(c.X,c.Y,c.Z,c.BlockId,n);
             }
         }
 

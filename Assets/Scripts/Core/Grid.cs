@@ -35,6 +35,27 @@ namespace MinecraftTetris
         public readonly System.Collections.Generic.List<ClearedCell> LastCleared =
             new System.Collections.Generic.List<ClearedCell>();
 
+        // Accumulate the distance actually moved, including repeated clears at the
+        // same height. Only moved blocks participate, so anchors and other Z rows stay put.
+        int[,,] _drop;
+        bool _hasDrops;
+
+        public int CollapseDistance(int x,int y,int z) => _hasDrops ? _drop[x,y,z] : 0;
+
+        void ResetDrops()
+        {
+            if (_hasDrops) System.Array.Clear(_drop,0,_drop.Length);
+            _hasDrops = false;
+        }
+
+        void RecordDrop(int x,int y,int z)
+        {
+            if (_drop == null) _drop = new int[SizeX,SizeY,SizeZ];
+            _hasDrops = true;
+            _drop[x,y-1,z] = _drop[x,y,z]+1;
+            _drop[x,y,z] = 0;
+        }
+
         bool Filled(int x, int y, int z)
         {
             if (_cells[x, y, z] != 0)
@@ -167,6 +188,7 @@ namespace MinecraftTetris
 
         public void Clear()
         {
+            ResetDrops();
             System.Array.Clear(_cells, 0, _cells.Length);
             System.Array.Clear(_stamp, 0, _stamp.Length);
             _stampSeq = 0;
@@ -230,6 +252,7 @@ namespace MinecraftTetris
         /// <summary>消除满行，返回被清掉的行号列表（粒子效果要按行炸）。</summary>
         public System.Collections.Generic.List<int> ClearFullLinesDetailed()
         {
+            ResetDrops();
             var rows = new System.Collections.Generic.List<int>();
             for (int y = 0; y < SizeY; y++)
             {
@@ -265,6 +288,7 @@ namespace MinecraftTetris
         /// </summary>
         public int ClearFullRows()
         {
+            ResetDrops();
             int cleared = 0;
             LastCleared.Clear();
             for (int z = 0; z < SizeZ; z++)
@@ -276,7 +300,7 @@ namespace MinecraftTetris
                                 OnCellCleared(x, y, z);
                         // 记下每格自己的材质：粒子要按各自的贴图炸，不能整行用第一块的
                         for (int x = 0; x < SizeX; x++)
-                            LastCleared.Add(new ClearedCell { X = x, Y = y, Z = z, BlockId = _cells[x, y, z] });
+                            LastCleared.Add(new ClearedCell { X = x, Y = y + CollapseDistance(x,y,z), Z = z, BlockId = _cells[x, y, z] });
                         // 结构方块被这一行带走了 → 排一次还原。
                         // 放在搬移之前：搬完之后那一格已经不是它了，读不到就没法判断。
                         for (int x = 0; x < SizeX; x++)
@@ -303,6 +327,7 @@ namespace MinecraftTetris
             // 调用方的 while (IsRowFull(y)) 会永远转下去。
             for (int x = 0; x < SizeX; x++)
             {
+                if (_hasDrops) _drop[x,y,z] = 0;
                 _cells[x, y, z] = 0;
                 _stamp[x, y, z] = 0;
                 _rot[x, y, z] = IdentityRot;
@@ -320,6 +345,7 @@ namespace MinecraftTetris
                     if (_cells[x, yy - 1, z] != 0)
                         continue;
 
+                    RecordDrop(x,yy,z);
                     _cells[x, yy - 1, z] = id;
                     // 序号跟着方块一起走：整列平移只是换了个位置，谁先谁后没变，
                     // 所以玻璃不会因为「被搬下来的旧方块压到」而碎（真正新落下的走 Set，会拿到新序号）
@@ -346,6 +372,7 @@ namespace MinecraftTetris
         /// </summary>
         public int ClearFullLayers()
         {
+            ResetDrops();
             int cleared = 0;
             LastCleared.Clear();
             for (int y = 0; y < SizeY; y++)
@@ -358,7 +385,7 @@ namespace MinecraftTetris
                                 OnCellCleared(x, y, z);
                     for (int x = 0; x < SizeX; x++)
                         for (int z = 0; z < SizeZ; z++)
-                            LastCleared.Add(new ClearedCell { X = x, Y = y, Z = z, BlockId = _cells[x, y, z] });
+                            LastCleared.Add(new ClearedCell { X = x, Y = y + CollapseDistance(x,y,z), Z = z, BlockId = _cells[x, y, z] });
                     // 同上：搬移之前先看这一层里有没有结构方块
                     for (int x = 0; x < SizeX; x++)
                         for (int z = 0; z < SizeZ; z++)
@@ -408,6 +435,7 @@ namespace MinecraftTetris
             for (int x = 0; x < SizeX; x++)
                 for (int z = 0; z < SizeZ; z++)
                 {
+                    if (_hasDrops) _drop[x,y,z] = 0;
                     _cells[x, y, z] = 0;
                     _stamp[x, y, z] = 0;
                     _rot[x, y, z] = IdentityRot;
@@ -425,6 +453,7 @@ namespace MinecraftTetris
                         if (_cells[x, yy - 1, z] != 0)
                             continue;
 
+                        RecordDrop(x,yy,z);
                         _cells[x, yy - 1, z] = id;
                         _stamp[x, yy - 1, z] = _stamp[x, yy, z];
                         _rot[x, yy - 1, z] = _rot[x, yy, z];

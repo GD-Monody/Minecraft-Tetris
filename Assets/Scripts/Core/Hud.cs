@@ -120,6 +120,13 @@ namespace MinecraftTetris
         {
             float t = (Time.unscaledTime-_revealStart)/.36f;
             if (t>=1 || Event.current.type!=EventType.Repaint) return;
+            if (MobileMode.Enabled)
+            {
+                Color mist = UiSkin.PanelSolid;
+                mist.a = .8f*(1-PixelUi.Arrival(t));
+                PixelUi.Fill(new Rect(0,0,Screen.width,Screen.height),mist);
+                return;
+            }
             float h = Screen.height/14f;
             Color baseColor = UiSkin.Light ? new Color(.78f,.91f,1) : new Color(.075f,.105f,.21f);
             for (int i=0;i<14;i++)
@@ -352,7 +359,8 @@ namespace MinecraftTetris
             var panel = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
             float k = Mathf.Clamp01((Time.unscaledTime-_endStart)/.34f);
             Matrix4x4 saved = GUI.matrix;
-            GUIUtility.ScaleAroundPivot(Vector2.one*(1-.14f*Mathf.Pow(1-k,3)),panel.center);
+            if (MobileMode.Enabled) PixelUi.Lift(k);
+            else GUIUtility.ScaleAroundPivot(Vector2.one*(1-.14f*Mathf.Pow(1-k,3)),panel.center);
             DrawPanel(panel);
 
             Text(new Rect(panel.x, panel.y + UiSkin.P(22f), panel.width, UiSkin.P(58f)),
@@ -689,7 +697,8 @@ namespace MinecraftTetris
             {
                 float k = Mathf.Clamp01((Time.unscaledTime-_pauseStart)/.26f);
                 float scaleIn = 1-.09f*Mathf.Pow(1-k,3)+.019f*Mathf.Sin(k*Mathf.PI);
-                GUIUtility.ScaleAroundPivot(Vector2.one*scaleIn,panel.center);
+                if (MobileMode.Enabled) PixelUi.Lift(k);
+                else GUIUtility.ScaleAroundPivot(Vector2.one*scaleIn,panel.center);
             }
             _pausePanel = panel;
             DrawPanel(panel);

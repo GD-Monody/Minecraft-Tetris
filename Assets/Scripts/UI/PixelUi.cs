@@ -139,8 +139,33 @@ namespace MinecraftTetris
         }
 
         // 折线前缘沿面板扫过，动画结束后没有常驻遮罩。
+        // Shared phone motion. A single transform keeps text and controls together.
+        public static float Arrival(float t)
+        {
+            float r = 1f-Mathf.Clamp01(t);
+            return 1f-r*r*r;
+        }
+
+        public static void Lift(float t)
+        {
+            float y = (1-Arrival(t))*Mathf.Min(Screen.height,Screen.width)*.028f;
+            GUI.matrix *= Matrix4x4.Translate(new Vector3(0,y,0));
+        }
+
         public static void Sweep(Rect r, float k, int direction)
         {
+            if (MobileMode.Enabled)
+            {
+                if (k>=1 || Event.current.type!=EventType.Repaint) return;
+                Color wash = UiSkin.PanelSolid;
+                wash.a = .60f*(1-Arrival(k));
+                Fill(r,wash);
+                float w = r.width*Arrival(k);
+                Color edge = UiSkin.Accent;
+                edge.a = .75f*(1-k);
+                Fill(new Rect(direction>0 ? r.x : r.xMax-w,r.y,w,Mathf.Max(2,UiSkin.P(2))),edge);
+                return;
+            }
             if (k>=1 || k<=0 || Event.current.type!=EventType.Repaint) return;
             float h = r.height/16;
             for (int i=0;i<16;i++)

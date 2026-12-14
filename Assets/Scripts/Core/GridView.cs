@@ -19,6 +19,9 @@ namespace MinecraftTetris
         // 只遍历处于位移动画的格子。队列标记与对象分离，同一帧多次移动也不会重复入队。
         readonly List<Vector3Int> _moving = new List<Vector3Int>(64);
         bool[,,] _queued;
+        struct Fall { public int Distance; public float Elapsed; }
+        Fall[,,] _falls;
+        const float CollapseSeconds = .24f;
 
         void MarkMoving(int x, int y, int z)
         {
@@ -173,6 +176,7 @@ namespace MinecraftTetris
             _cellVisual = new Vector3[grid.SizeX, grid.SizeY, grid.SizeZ];
             _moving.Clear();
             _queued = new bool[grid.SizeX, grid.SizeY, grid.SizeZ];
+            _falls = new Fall[grid.SizeX,grid.SizeY,grid.SizeZ];
             _flashing = new bool[grid.SizeX, grid.SizeY, grid.SizeZ];
             _burning = new bool[grid.SizeX, grid.SizeY, grid.SizeZ];
             _fireMask = new int[grid.SizeX, grid.SizeY, grid.SizeZ];
@@ -261,6 +265,47 @@ namespace MinecraftTetris
         /// <summary>上一帧是不是冻结期。用来在进入冻结的那一帧做一次收尾。</summary>
         bool _wasFrozen;
 
+        void AdvanceMoving(float dt,float k)
+        {
+            for (int i = _moving.Count - 1; i >= 0; --i)
+            {
+                Vector3Int cell = _moving[i];
+                int x = cell.x, y = cell.y, z = cell.z;
+                GameObject go = _cells[x,y,z];
+                if (go != null && go.activeSelf)
+                {
+                    Vector3 v = _cellVisual[x,y,z];
+                    Vector3 dest = cell;
+                    bool done = (v-dest).sqrMagnitude < .0001f;
+                    Fall motion = _falls[x,y,z];
+                    if (motion.Distance>0)
+                    {
+                        motion.Elapsed += dt;
+                        _falls[x,y,z] = motion;
+                        float t = Mathf.Clamp01(motion.Elapsed/CollapseSeconds);
+                        // Accelerate together, then ease into the landing without overshoot.
+                        float remaining = 1f-t*t*(3f-2f*t);
+                        done = t>=1f;
+                        _cellVisual[x,y,z] = dest + Vector3.up*(motion.Distance*remaining);
+                    }
+                    else _cellVisual[x,y,z] = done ? dest : Vector3.Lerp(v,dest,k);
+                    go.transform.position = _cellVisual[x,y,z];
+                    float fall = done || motion.Distance>0 ? 0 : Mathf.Clamp01(Mathf.Abs(v.y-y)*1.8f);
+                    go.transform.localScale = new Vector3(1-.05f*fall,1+.10f*fall,1-.05f*fall);
+                    if (_burning != null && _burning[x,y,z]) UpdateFireCover(x,y,z);
+                    if (!done) continue;
+                }
+                _falls[x,y,z] = default;
+                _queued[x,y,z] = false;
+                SyncChunk(x,y,z);
+                int last = _moving.Count - 1;
+                _moving[i] = _moving[last];
+                _moving.RemoveAt(last);
+            }
+
+            // 正在下落的方块：位置追目标，朝向按时间缓动到新角度
+        }
+
         void Update()
         {
             if (Grid == null)
@@ -291,31 +336,8 @@ namespace MinecraftTetris
                 UpdateFireFrame();
             }
 
-            for (int i = _moving.Count - 1; i >= 0; --i)
-            {
-                Vector3Int cell = _moving[i];
-                int x = cell.x, y = cell.y, z = cell.z;
-                GameObject go = _cells[x,y,z];
-                if (go != null && go.activeSelf)
-                {
-                    Vector3 v = _cellVisual[x,y,z];
-                    Vector3 dest = cell;
-                    bool done = (v-dest).sqrMagnitude < .0001f;
-                    _cellVisual[x,y,z] = done ? dest : Vector3.Lerp(v,dest,k);
-                    go.transform.position = _cellVisual[x,y,z];
-                    float fall = done ? 0 : Mathf.Clamp01(Mathf.Abs(v.y-y)*1.8f);
-                    go.transform.localScale = new Vector3(1-.05f*fall,1+.10f*fall,1-.05f*fall);
-                    if (_burning != null && _burning[x,y,z]) UpdateFireCover(x,y,z);
-                    if (!done) continue;
-                }
-                _queued[x,y,z] = false;
-                SyncChunk(x,y,z);
-                int last = _moving.Count - 1;
-                _moving[i] = _moving[last];
-                _moving.RemoveAt(last);
-            }
+            AdvanceMoving(Time.deltaTime,k);
 
-            // 正在下落的方块：位置追目标，朝向按时间缓动到新角度
             if (_pieceCells == null)
             {
                 PerfCounters.ViewMs += PerfCounters.Ms(__t0);
@@ -358,6 +380,7 @@ namespace MinecraftTetris
                             continue;
 
                         var p = new Vector3(x, y, z);
+                        _falls[x,y,z] = default;
                         _cellVisual[x, y, z] = p;
                         go.transform.position = p;
 
@@ -399,6 +422,7 @@ namespace MinecraftTetris
             if (Unchanged(x,y,z,blockId,fAmt)) return;
             if (blockId <= 0 && fAmt <= 0)
             {
+                _falls[x,y,z] = default;
                 SyncChunk(x,y,z);
                 if (_cells[x, y, z] != null)
                     _cells[x, y, z].SetActive(false);
@@ -494,6 +518,7 @@ namespace MinecraftTetris
             if (go == null || !go.activeSelf)
                 return;
 
+            _falls[x,y,z] = default;
             _cellVisual[x, y, z] = new Vector3(x, y + drop, z);
             go.transform.position = _cellVisual[x, y, z];
             MarkMoving(x, y, z);   // 从上面掉下来，交给 Update 追
@@ -891,6 +916,10 @@ namespace MinecraftTetris
                     prev.SetActive(false);
                 _cells[m.ToX, m.ToY, m.ToZ] = go;
                 _cells[m.FromX, m.FromY, m.FromZ] = null;
+                _cellRend[m.ToX,m.ToY,m.ToZ] = _cellRend[m.FromX,m.FromY,m.FromZ];
+                _cellRend[m.FromX,m.FromY,m.FromZ] = null;
+                _falls[m.FromX,m.FromY,m.FromZ] = default;
+                _falls[m.ToX,m.ToY,m.ToZ] = default;
                 if (_stamp != null)
                 {
                     _stamp[m.ToX,m.ToY,m.ToZ] = _stamp[m.FromX,m.FromY,m.FromZ];
@@ -904,31 +933,23 @@ namespace MinecraftTetris
             }
         }
 
-        /// <summary>
-        /// 行消除之后整堆内容会往下补。为了让它是"滑下来"而不是原地换一张贴图，
-        /// 先给每个已经有内容的格子一个视觉起点（比目标高 n 行），随后 RefreshAll 换贴图，
-        /// 下一帧开始 Update 会把它们从高处追到自己的格子里。
-        /// </summary>
-        public void BeginCollapse(List<int> clearedRows)
+        // RefreshAll must run first to create and materialize previously empty destinations.
+        public void BeginCollapse()
         {
-            if (clearedRows == null || clearedRows.Count == 0)
-                return;
-
-            for (int x = 0; x < Grid.SizeX; x++)
-                for (int y = 0; y < Grid.SizeY; y++)
-                    for (int z = 0; z < Grid.SizeZ; z++)
+            for (int x=0; x<Grid.SizeX; x++)
+                for (int y=0; y<Grid.SizeY; y++)
+                    for (int z=0; z<Grid.SizeZ; z++)
                     {
-                        if (_cells[x, y, z] == null)
-                            continue;
-                        int below = 0;
-                        for (int i = 0; i < clearedRows.Count; i++)
-                            if (clearedRows[i] < y)
-                                below++;
-                        if (below > 0)
-                        {
-                            _cellVisual[x, y, z] = new Vector3(x, y + below, z);
-                            MarkMoving(x, y, z);   // 等下从高处追下来
-                        }
+                        int distance = Grid.CollapseDistance(x,y,z);
+                        if (distance==0) continue;
+                        var cell = _cells[x,y,z];
+                        if (cell==null || !cell.activeSelf) continue;
+                        _falls[x,y,z] = new Fall { Distance=distance };
+                        _cellVisual[x,y,z] = new Vector3(x,y+distance,z);
+                        cell.transform.position = _cellVisual[x,y,z];
+                        cell.transform.localScale = Vector3.one;
+                        MarkMoving(x,y,z);
+                        if (_burning[x,y,z]) UpdateFireCover(x,y,z);
                     }
         }
 
