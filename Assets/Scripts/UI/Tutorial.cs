@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -136,9 +136,10 @@ namespace MinecraftTetris
         /// </summary>
         static int _enterPage = -1;
 
-        GUIStyle _hStyle, _bStyle, _btnStyle, _skipStyle, _optTitle, _optBody, _btnLabel, _btnLabelAlt;
+        GUIStyle _hStyle, _bStyle, _skipStyle, _optTitle, _optBody;
         GUIStyle _hintStyle, _toastStyle;
         bool _styles;
+        float _guideScale;
 
         /// <summary>建样式时用的是哪个主题（切了主题要重建）。</summary>
         UiSkin.Theme _styleTheme;
@@ -429,7 +430,7 @@ namespace MinecraftTetris
             // 1. 开始游戏
             _steps.Add(new Step
             {
-                Title = "第一步：开始游戏",
+                Title = "开始第一局",
                 Body = "点「开始游戏」进场地。\n方块从上面一块块落下来，目标是把一整排横向填满。",
                 Hole = () => MenuRect("开始游戏"),
                 Allow = new[] { "开始游戏" },
@@ -447,9 +448,9 @@ namespace MinecraftTetris
             // 2. 基础玩法（进来先自动暂停，方便看字）
             _steps.Add(new Step
             {
-                Title = "基础玩法：填满整排就消除",
+                Title = "填满一排就能消除",
                 Body = MobileMode.Enabled
-                    ? "左下角是方向键：按住左右移动方块；右下角是旋转和硬降。\n"
+                    ? "用左手移动方块，右手旋转。橙色双箭头让方块直接落到底。\n"
                         + "一整排填满就消掉，上面的方块会落下来。\n"
                         + "现在场地只有一格深（z = 1），先只管左右，熟悉一下手感。"
                     : "A / D 左右移动，E 顺时针旋转、Q 逆时针旋转。\n"
@@ -477,8 +478,8 @@ namespace MinecraftTetris
             {
                 Title = "操作界面",
                 Body = MobileMode.Enabled
-                    ? "底部这一条就是操作区：右下角是旋转和硬降，左下角按住可以拖动方块。\n"
-                        + "键位可以在「设置 → 操作」里切初级（四键）和高级（九键）。"
+                    ? "左侧可用方向键或滑动区移动。右侧的环形箭头负责旋转，空心三角加速下落，橙色双箭头直接落底。\n"
+                        + "键位可以在「设置 → 操作」里切初级（四键）和高级（八键）。"
                     : "电脑上直接用键盘：A / D 左右，W / S 前后，\n"
                         + "E 顺时针旋转、Q 逆时针旋转，空格硬降、左 Shift 软降。\n"
                         + "键位可以在「设置 → 操作」里改，也能一键恢复默认。",
@@ -682,7 +683,7 @@ namespace MinecraftTetris
                     ? TitleScreen.PageControl : TitleScreen.PageKeys),
                 Body = MobileMode.Enabled
                     ? "九宫格三排：\n"
-                        + "上排 ← ↑ → 是俯视转（从上往下看转一格）和上翻；\n"
+                        + "上排左右两个折箭头控制俯视旋转，中间的折箭头向上翻转。\n"
                         + "中排左边面内左转、右边面内右转，正中空着；\n"
                         + "下排是软降、下翻、硬降。\n"
                         + "切到「移动：十字键」之后，左下角还会多出四颗方向键：左右移动、前后推拉。"
@@ -792,7 +793,9 @@ namespace MinecraftTetris
             // 这一步该讲的话还没讲。等他真的做一遍（条件变成成立）再放行。
             _autoWas = _steps[index].Auto != null && _steps[index].Auto();
             _cur = index >= 0 && index < _steps.Count ? _steps[index] : null;
-            _stepT = Time.time;
+            _stepT = Time.unscaledTime;
+            _bodyScroll = 0;
+            _dragBody = false;
             PlayerPrefs.SetInt(PrefStep, index);
             PlayerPrefs.Save();
 
@@ -913,6 +916,8 @@ namespace MinecraftTetris
             if (_game != null && !_game.InGame)
                 return ZeroRect();
 
+            if (_mobile != null && _mobile.StripHeight<=0 && _mobile.ContentBottom>0)
+                return new Rect(0,_mobile.ContentBottom,Screen.width,Screen.height-_mobile.ContentBottom);
             if (_mobile != null && _mobile.StripHeight > 0f)
                 return new Rect(0f, Screen.height - _mobile.StripHeight, Screen.width, _mobile.StripHeight);
 
@@ -927,14 +932,16 @@ namespace MinecraftTetris
             // 主题换了必须重建：样式里的颜色是初始化那一刻从 UiSkin 取的固定值，
             // 只建一次的话，切到暗色后标题还是近黑色 —— 压在深色说明板上几乎看不见
             // （用户截图里的「深色模式文字辨认不清」就是这个）。
-            if (_styles && _styleTheme == UiSkin.Current)
+            float scale = Mathf.Min(UiSkin.TextScale, GuideArea().height/310f, GuideArea().width/315f);
+            if (_styles && _styleTheme == UiSkin.Current && Mathf.Approximately(scale,_guideScale))
                 return;
+            _guideScale = scale;
             _styleTheme = UiSkin.Current;
             _styles = true;
 
             _hStyle = new GUIStyle();
             _hStyle.font = UiSkin.Font;
-            _hStyle.fontSize = UiSkin.Size(21);
+            _hStyle.fontSize = FontPx(21);
             _hStyle.fontStyle = FontStyle.Bold;
             _hStyle.alignment = TextAnchor.UpperLeft;
             _hStyle.wordWrap = true;    // 窄屏（手机竖屏）标题要能折成两行，不能裁掉
@@ -942,131 +949,49 @@ namespace MinecraftTetris
 
             _bStyle = new GUIStyle();
             _bStyle.font = UiSkin.Font;
-            _bStyle.fontSize = UiSkin.Size(16);
+            _bStyle.fontSize = FontPx(16);
             _bStyle.alignment = TextAnchor.UpperLeft;
             _bStyle.wordWrap = true;
             _bStyle.normal.textColor = UiSkin.TextSecondary;
 
-            _btnStyle = new GUIStyle(GUI.skin.button);
-            _btnStyle.font = UiSkin.Font;
-            _btnStyle.fontSize = UiSkin.Size(17);
-            _btnStyle.alignment = TextAnchor.MiddleCenter;
-
             _skipStyle = new GUIStyle();
             _skipStyle.font = UiSkin.Font;
-            _skipStyle.fontSize = UiSkin.Size(14);
+            _skipStyle.fontSize = FontPx(14);
             _skipStyle.alignment = TextAnchor.MiddleCenter;
             _skipStyle.normal.textColor = new Color(1f, 1f, 1f, 0.75f);
 
             _optTitle = new GUIStyle();
             _optTitle.font = UiSkin.Font;
-            _optTitle.fontSize = UiSkin.Size(21);
+            _optTitle.fontSize = FontPx(21);
             _optTitle.fontStyle = FontStyle.Bold;
             _optTitle.alignment = TextAnchor.MiddleCenter;
             _optTitle.normal.textColor = UiSkin.TextPrimary;
 
             _hintStyle = new GUIStyle();
             _hintStyle.font = UiSkin.Font;
-            _hintStyle.fontSize = UiSkin.Size(15);
+            _hintStyle.fontSize = FontPx(15);
             _hintStyle.alignment = TextAnchor.MiddleCenter;
             _hintStyle.wordWrap = true;
             _hintStyle.normal.textColor = new Color(UiSkin.Accent.r, UiSkin.Accent.g, UiSkin.Accent.b, 0.95f);
 
             _toastStyle = new GUIStyle();
             _toastStyle.font = UiSkin.Font;
-            _toastStyle.fontSize = UiSkin.Size(15);
+            _toastStyle.fontSize = FontPx(15);
             _toastStyle.alignment = TextAnchor.MiddleCenter;
             _toastStyle.normal.textColor = Color.white;
 
-            _btnLabel = new GUIStyle();
-            _btnLabel.font = UiSkin.Font;
-            _btnLabel.fontSize = UiSkin.Size(18);
-            _btnLabel.alignment = TextAnchor.MiddleCenter;
-            _btnLabel.normal.textColor = new Color(0.09f, 0.13f, 0.18f);
-
-            // 次要按钮是半透明底，暗色主题下得用白字
-            _btnLabelAlt = new GUIStyle(_btnLabel);
-            _btnLabelAlt.normal.textColor = Color.white;
-
             _optBody = new GUIStyle();
             _optBody.font = UiSkin.Font;
-            _optBody.fontSize = UiSkin.Size(15);
+            _optBody.fontSize = FontPx(15);
             _optBody.alignment = TextAnchor.UpperCenter;
             _optBody.wordWrap = true;
             _optBody.normal.textColor = UiSkin.TextSecondary;
         }
 
-        /// <summary>
-        /// 主按钮（下一步 / 看完了 / 退出到主界面）：实心强调色 + 白字。
-        ///
-        /// 原来是「近白的浅蓝 / 浅灰渐变 + 深色字」，暗色主题下就是一块刺眼的白板，
-        /// 和周围完全不搭（用户反馈「白色有点奇怪」）。
-        /// 文字统一用白色，所以底色取偏深的一档 —— 暗色主题的 Accent 是亮青，
-        /// 白字压上去看不清。
-        /// </summary>
-        bool DrawActionButton(Rect r, string label)
-        {
-            bool hot = r.Contains(Event.current.mousePosition);
-            Color bg = UiSkin.Light
-                ? new Color(0.09f, 0.45f, 0.83f)
-                : new Color(0.16f, 0.46f, 0.86f);
-            if (hot)
-                bg = Color.Lerp(bg, Color.white, 0.16f);
-
-            Fill(r, bg);
-            GUI.Label(r, label, _btnLabelAlt);
-            return GUI.Button(r, GUIContent.none, GUIStyle.none);
-        }
-
-        /// <summary>
-        /// 圆角矩形：中间一块 + 上下按行切出来的圆角。
-        ///
-        /// 最早用「四个角的 1/4 圆贴图」，踩了两次坑：贴图的 y 轴和 GUI 是反的，
-        /// 一开始四个角变成四个白括号，反过来之后又变成缺角。这种一像素级的对齐
-        /// 不值得再赌一次，索性按行切：每行按圆的方程收一个 inset，纯 Fill，方向不会错。
-        /// </summary>
-        static void RoundedFill(Rect r, Color c, float radius)
-        {
-            float rad = Mathf.Clamp(radius, 0f, Mathf.Min(r.width, r.height) * 0.5f);
-            if (rad < 1.5f)
-            {
-                Fill(r, c);
-                return;
-            }
-
-            // 中间整块（上下各让出 rad）
-            Fill(new Rect(r.x, r.y + rad, r.width, r.height - rad * 2f), c);
-
-            int steps = Mathf.Max(3, Mathf.CeilToInt(rad));
-            float band = rad / steps;
-            for (int i = 0; i < steps; i++)
-            {
-                float dy = rad - (i + 0.5f) * band;                     // 这一行离圆心多高
-                float inset = rad - Mathf.Sqrt(Mathf.Max(0f, rad * rad - dy * dy));
-                float yTop = r.y + i * band;
-                float yBot = r.yMax - (i + 1) * band;
-                Fill(new Rect(r.x + inset, yTop, r.width - inset * 2f, band + 0.5f), c);
-                Fill(new Rect(r.x + inset, yBot, r.width - inset * 2f, band + 0.5f), c);
-            }
-        }
-
-        /// <summary>教程面板/卡片的底色：半透明，后面压着的游戏画面能透出来。</summary>
-        static Color GlassFill
-        {
-            get
-            {
-                // alpha 拉到 0.96：0.88 时压在暗遮罩上会显成一块灰，
-                // 但留一点点透，后面还是能隐约看到游戏画面
-                return UiSkin.Light
-                    ? new Color(1f, 1f, 1f, 0.96f)
-                    : new Color(0.13f, 0.15f, 0.19f, 0.96f);
-            }
-        }
-
         static void Fill(Rect r, Color c)
         {
             Color prev = GUI.color;
-            GUI.color = c;
+            GUI.color = prev*c;
             GUI.DrawTexture(r, Texture2D.whiteTexture);
             GUI.color = prev;
         }
@@ -1091,140 +1016,104 @@ namespace MinecraftTetris
             CursorTrail.DrawTop();     // 光斑压在遮罩和说明板之上
         }
 
-        /// <summary>
-        /// 开场的二选一：标题居中一行，下面左右两张卡片（小白在左、达人在右）。
-        ///
-        /// 卡片自己画底 + 一颗透明按钮收点击：直接用 GUI.Button 的灰底会让说明字
-        /// （次要文字色）糊在灰上，几乎看不清。
-        /// </summary>
+        static Rect GuideArea()
+        {
+            var a = Screen.safeArea;
+            if (!MobileMode.Enabled || a.width<1 || a.height<1)
+                return new Rect(0,0,Screen.width,Screen.height);
+            return new Rect(a.x,Screen.height-a.yMax,a.width,a.height);
+        }
+
+        float Unit(float value) => _guideScale*value;
+        int FontPx(int size) => Mathf.RoundToInt(_guideScale*size);
+
+        bool GuideButton(Rect r,string label,bool primary)
+        {
+            bool hot = !MobileMode.Enabled && r.Contains(Event.current.mousePosition);
+            int size = Mathf.Min(FontPx(17),Mathf.FloorToInt((r.width-Unit(12))/Mathf.Max(1,label.Length)));
+            return PixelUi.Button(r,label,Mathf.Max(10,size),primary,hot ? 1 : 0);
+        }
+
+        // Little falling piece above a matching gap in the stack.
+        static void Emblem(Vector2 center,float t,float unit)
+        {
+            float x = Mathf.Round(center.x-4*unit);
+            float y = Mathf.Round(center.y-3*unit);
+            float gap = Mathf.Max(1,Mathf.Round(unit*.12f));
+            Color accent = UiSkin.Accent;
+            for (int i=0;i<8;i++)
+            {
+                int n = i==0 || i==7 ? 2 : (i>=3 && i<=5 ? 0 : 1);
+                for (int j=0;j<n;j++)
+                    PixelUi.Fill(new Rect(x+i*unit,y+(5-j)*unit,unit-gap,unit-gap),UiSkin.AccentSoft);
+            }
+            float offset = (1-t)*unit*1.5f;
+            for (int i=0;i<4;i++)
+            {
+                float left = x+(i==3 ? 4 : i+3)*unit;
+                float top = y+(i==3 ? 1 : 2)*unit-offset;
+                PixelUi.Fill(new Rect(left,top,unit-gap,unit-gap),accent);
+                PixelUi.Fill(new Rect(left,top,unit-gap,gap),new Color(1,1,1,.36f));
+            }
+        }
+
         void DrawAsk()
         {
-            bool portrait = MobileMode.Enabled && Screen.width <= Screen.height;
-
-            // 入场：从下往上推 + 淡入。
-            // 用 (1-p)^3 的缓出，起步快、收尾慢，面板像「浮上来」而不是「匀速平移」；
-            // 整体透明度同时抬高，压暗的遮罩也跟着一起出来，不会先闪一块黑。
-            float p = Mathf.Clamp01(_askAnim / AskEnterTime);
-            float ease = 1f - (1f - p) * (1f - p) * (1f - p);
-            float rise = (1f - ease) * UiSkin.P(56f);
-            float fade = Mathf.Clamp01(p * 1.5f);
-
-            Color prevColor = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, fade);
-
-            Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0f, 0f, 0f, 0.55f));
-
-            float pad = UiSkin.P(portrait ? 22f : 28f);
-            float gap = UiSkin.P(portrait ? 14f : 18f);
-            // 竖屏占满、横屏稍窄、电脑最窄（一行字太长反而难读）
-            float wFrac = portrait ? 0.96f : (MobileMode.Enabled ? 0.86f : 0.68f);
-            float pw = Mathf.Min(Screen.width * wFrac, UiSkin.P(portrait ? 640f : 820f));
-            float innerW = pw - pad * 2f;
-            // 竖屏、或者面板被挤窄时：两个选项上下排（并排的话每张卡只剩百来像素，
-            // 中文会被拆成三四行，像「玩法、界 / 面、设 / 置」那样很难看）
-            bool stack = portrait || pw < UiSkin.P(620f);
-            float cardW = stack ? innerW : (innerW - gap) * 0.5f;
-
-            string[] titles = { "游戏小白", "游戏达人" };
-            string[] bodies =
-            {
-                "玩法、界面、设置、创意工坊\n从头走一遍",
-                "跳过教学，直接开始\n（以后可在规则页重开）",
-            };
-
-            float titleH = UiSkin.P(portrait ? 34f : 38f);
-            float bodyPad = UiSkin.P(portrait ? 16f : 20f);
-            var wrapped = new string[2];
-            var bodyW = new float[2];
-            var bodyH = new float[2];
-            var cardH = new float[2];
-            for (int i = 0; i < 2; i++)
-            {
-                float innerCard = cardW - bodyPad * 2f;
-                wrapped[i] = CjkWrap.Wrap(bodies[i], _optBody, innerCard, false);
-                bodyW[i] = Mathf.Min(innerCard,
-                    Mathf.Max(UiSkin.P(40f), CjkWrap.MaxLineWidth(wrapped[i], _optBody)) + UiSkin.P(4f));
-                bodyH[i] = _optBody.CalcHeight(new GUIContent(wrapped[i]), bodyW[i]);
-                // +8 给字形上下留余量：只按 CalcHeight 给，最后一行的下缘会贴边
-                cardH[i] = titleH + UiSkin.P(14f) + bodyH[i] + bodyPad * 2f + UiSkin.P(14f);
-            }
-
-            string question = innerW < UiSkin.P(460f)
-                ? "你是游戏小白，\n还是游戏达人？" : "你是游戏小白，还是游戏达人？";
-            float qH = Mathf.Max(UiSkin.P(40f),
-                _hStyle.CalcHeight(new GUIContent(question), innerW));
-
-            float cardsH = stack ? cardH[0] + gap + cardH[1] : Mathf.Max(cardH[0], cardH[1]);
-            float ph = pad * 2f + qH + UiSkin.P(16f) + cardsH;
-
-            // 竖屏别压住标题副标：正居中时板顶会盖掉「Made by Monody」
-            float minY = portrait ? Screen.height * 0.27f : UiSkin.P(12f);
-            float panelY = Mathf.Max((Screen.height - ph) * 0.5f, minY);
-            panelY = Mathf.Min(panelY, Mathf.Max(UiSkin.P(12f), Screen.height - ph - UiSkin.P(12f)));
-            var panel = new Rect((Screen.width - pw) * 0.5f, panelY + rise, pw, ph);
-
-            // 恢复「一块底板 + 两张卡」：单独两块白卡浮在压暗的画面上更散、更乱
-            // （用户反馈「改丑了」）。问句回到板内居中，不再用暗色胶囊。
-            // 直角矩形，和界面里的按钮统一。
-            Fill(panel, GlassFill);
-
-            // GUIStyle 是引用类型，拷一份再改 alignment，否则会改到 _hStyle
-            var qStyle = new GUIStyle(_hStyle);
-            qStyle.alignment = TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(panel.x + pad, panel.y + pad, innerW, qH), question, qStyle);
-
-            float top = panel.y + pad + qH + UiSkin.P(16f);
-            // 先把两张卡的位置算出来（悬停判断要用）
-            var cardA = stack
-                ? new Rect(panel.x + pad, top, cardW, cardH[0])
-                : new Rect(panel.x + pad, top, cardW, cardsH);
-            var cardB = stack
-                ? new Rect(panel.x + pad, top + cardH[0] + gap, cardW, cardH[1])
-                : new Rect(panel.x + pad + cardW + gap, top, cardW, cardsH);
-
-            // 悬停时亮一点：两张卡并排，没有反馈显得死板
-            bool hot0 = cardA.Contains(Event.current.mousePosition);
-            bool hot1 = cardB.Contains(Event.current.mousePosition);
-            // 实底：半透明时卡片下面那层投影/面板会透出第二块浅色矩形，
-            // 看着像「框里套框」—— 用户说的别扭就是这个
-            Color cardFillA = UiSkin.Light
-                ? new Color(1f, 1f, 1f, hot0 ? 1f : 0.94f)
-                : new Color(0.20f, 0.24f, 0.30f, 1f);
-            Color cardFillB = UiSkin.Light
-                ? new Color(1f, 1f, 1f, hot1 ? 1f : 0.94f)
-                : new Color(0.20f, 0.24f, 0.30f, 1f);
-            Color cardLine = new Color(UiSkin.Accent.r, UiSkin.Accent.g, UiSkin.Accent.b, 0.50f);
-
-            for (int i = 0; i < 2; i++)
-            {
-                var card = i == 0 ? cardA : cardB;
-
-                // 直角卡片：外面垫一圈边线色，里面填实色（就是「描边 + 底」两层）
-                float bw2 = UiSkin.P(1.5f);
-                Fill(new Rect(card.x - bw2, card.y - bw2,
-                    card.width + bw2 * 2f, card.height + bw2 * 2f), cardLine);
-                Fill(card, i == 0 ? cardFillA : cardFillB);
-
-                float ty = UiSkin.P(16f);
-                GUI.Label(new Rect(card.x, card.y + ty, cardW, titleH), titles[i], _optTitle);
-
-                // 说明文字整块居中：原来 Label 宽度只取「最长那一行」的宽度，
-                // 于是整块偏在卡片左边（用户看到的「没有居中」就是它）
-                var bodyStyle = new GUIStyle(_optBody);
-                bodyStyle.alignment = TextAnchor.UpperCenter;
-                GUI.Label(new Rect(card.x, card.y + ty + titleH + UiSkin.P(10f),
-                    cardW, bodyH[i] + UiSkin.P(8f)), wrapped[i], bodyStyle);
-
-                if (GUI.Button(card, GUIContent.none, GUIStyle.none))
-                    Choose(i == 0);
-            }
-
-            GUI.color = prevColor;
-
-            // 面板以外全挡掉：不然点卡片会顺带点到下面对应位置的主菜单按钮
-            //（IMGUI 先画的控件先吃点击，标题页在教程之前）
-            UpdateBlockers(ZeroRect(), panel);
+            Rect area = GuideArea();
+            float t = PixelUi.Arrival(_askAnim/AskEnterTime);
+            PixelUi.Fill(new Rect(0,0,Screen.width,Screen.height),new Color(.015f,.035f,.085f,.58f*t));
+            bool stack = area.height>area.width;
+            float scale = Mathf.Min(UiSkin.TextScale,area.width/(stack ? 350f : 570f),area.height/(stack ? 372f : 300f));
+            float w = Mathf.Min(area.width*.93f,scale*(stack ? 410 : 610));
+            float h = (stack ? 344 : 278)*scale;
+            Rect card = new Rect(area.center.x-w*.5f,area.center.y-h*.5f+(1-t)*scale*14,w,h);
+            Color before = GUI.color;
+            GUI.color *= new Color(1,1,1,t);
+            PixelUi.Panel(card,UiSkin.PanelSolid);
+            Emblem(new Vector2(card.center.x,card.y+50*scale),t,Mathf.Max(3,Mathf.Round(10*scale)));
+            _optTitle.fontSize = Mathf.RoundToInt(scale*24);
+            _optBody.fontSize = Mathf.RoundToInt(scale*15);
+            GUI.Label(new Rect(card.x,card.y+88*scale,w,38*scale),"要先试试新手教程吗？",_optTitle);
+            GUI.Label(new Rect(card.x,card.y+132*scale,w,52*scale),
+                "跟着高亮提示，学会移动、旋转和消行。\n以后也能从「游戏规则」重新开始教程。",_optBody);
+            float pad = scale*24, gap = scale*14;
+            float bw = stack ? w-2*pad : (w-2*pad-gap)*.5f;
+            var yes = new Rect(card.x+pad,card.y+198*scale,bw,52*scale);
+            var no = new Rect(stack ? yes.x : yes.xMax+gap,stack ? yes.yMax+gap : yes.y,bw,yes.height);
+            bool start = GuideButton(yes,"开始教程",true);
+            bool skip = GuideButton(no,"直接进主菜单",false);
+            GUI.color = before;
+            if (start || skip) { TutorialBlocker.ClearRects(); Choose(start); }
+            else UpdateBlockers(card);
         }
+
+        float _bodyScroll;
+        bool _dragBody;
+        void GuideBody(Rect box,string text,float height)
+        {
+            float max = Mathf.Max(0,height-box.height);
+            if (max<=1) { GUI.Label(box,text,_bStyle); return; }
+            Event e = Event.current;
+            if (e.type==EventType.MouseDown) _dragBody = box.Contains(e.mousePosition);
+            if (e.type==EventType.MouseUp) _dragBody = false;
+            if (e.type==EventType.ScrollWheel && box.Contains(e.mousePosition))
+            {
+                _bodyScroll += e.delta.y*Unit(16);
+                e.Use();
+            }
+            if (_dragBody && e.type==EventType.MouseDrag)
+            {
+                _bodyScroll -= e.delta.y;
+                e.Use();
+            }
+            _bodyScroll = Mathf.Clamp(_bodyScroll,0,max);
+            GUI.BeginGroup(box);
+            GUI.Label(new Rect(0,-_bodyScroll,box.width,height),text,_bStyle);
+            GUI.EndGroup();
+            float h = box.height*box.height/height;
+            PixelUi.Fill(new Rect(box.xMax+Unit(3),box.y+_bodyScroll/max*(box.height-h),Unit(3),h),UiSkin.Accent);
+        }
+
 
         void DrawStep()
         {
@@ -1237,196 +1126,90 @@ namespace MinecraftTetris
             _hole = s.Hole != null ? s.Hole() : ZeroRect();
             _hasHole = _hole.width > 4f && _hole.height > 4f;
 
-            float fade = Mathf.Clamp01((Time.time - _stepT) / 0.25f);
-            Color scrim = new Color(0f, 0f, 0f, 0.45f * fade);
-
-            // ── 先定说明板宽度，再排版 ────────────────────────────────
-            // 原来顺序反了：先按一个「假宽度」换行算高度，之后又为了贴角把宽度改小，
-            // 结果文字和按钮都按旧宽度摆，直接溢出面板（用户截图里那样）。
-            // 现在宽度只有一处来源，后面全都用 panel.width。
-            bool portrait = MobileMode.Enabled && Screen.width <= Screen.height;
-            float pad = UiSkin.P(s.Compact ? 16f : 22f);
-            // 正文字号按步骤调（样式是共享的，每帧设一次）
-            _bStyle.fontSize = UiSkin.Size(s.Compact ? 14 : 16);
-
-            float wFrac, wMax;
-            if (s.PanelCorner)
-            {
-                // 讲整页的步骤：面板窄一点、贴左下角（页面下半基本是空的）
-                wFrac = portrait ? 0.96f : 0.46f;
-                wMax = portrait ? 720f : 620f;
-            }
-            else
-            {
-                wFrac = portrait ? 0.96f : (MobileMode.Enabled ? 0.86f : 0.70f);
-                wMax = portrait ? 720f : 780f;
-            }
-            float pw = Mathf.Min(Screen.width * wFrac, UiSkin.P(wMax));
-
-            // 竖屏讲设置页时：面板不能比页面宽，也不能压住页面底部那颗「返回」
-            Rect pageR = (_title != null && _title.ShowSettings) ? _title.PageRect : ZeroRect();
-            bool sitInPage = portrait && pageR.width > UiSkin.P(120f);
-            if (sitInPage)
-                pw = Mathf.Min(pw, pageR.width - UiSkin.P(16f));
-
-            float innerW = pw - pad * 2f;
-
+            float t = PixelUi.Arrival((Time.unscaledTime-_stepT)/.22f);
+            Rect area = GuideArea();
+            bool portrait = area.width<=area.height;
+            bool compact = s.Compact || area.height<Unit(450);
+            float margin = Mathf.Min(Unit(16),area.width*.034f);
+            float pad = Unit(compact ? 14 : 19);
+            Rect page = _title != null && _title.ShowSettings ? _title.PageRect : ZeroRect();
+            bool onPage = portrait && page.width>Unit(180);
+            float pw = Mathf.Min(area.width-2*margin,Unit(s.PanelCorner ? 540 : 640));
+            if (!portrait && s.PanelCorner) pw = Mathf.Min(pw,Mathf.Max(area.width*.44f,Unit(320)));
+            if (onPage) pw = Mathf.Min(pw,page.width-Unit(14));
+            float innerW = pw-2*pad;
+            _hStyle.fontSize = FontPx(compact ? 18 : 21);
+            _bStyle.fontSize = FontPx(compact ? 14 : 16);
             string body = s.BodyOf != null ? (s.BodyOf() ?? "") : (s.Body ?? "");
-            string wrapped = CjkWrap.Wrap(body, _bStyle, innerW, false);
-            float bw = Mathf.Min(innerW,
-                Mathf.Max(UiSkin.P(40f), CjkWrap.MaxLineWidth(wrapped, _bStyle)) + UiSkin.P(4f));
-            float bodyH = _bStyle.CalcHeight(new GUIContent(wrapped), bw);
-            float btnH = UiSkin.P(s.Compact ? 42f : 48f);
-            float titleH = Mathf.Max(UiSkin.P(32f),
-                _hStyle.CalcHeight(new GUIContent(s.Title ?? ""), innerW));
-            bool canBack = _step > 0 && !s.NoBack;
-            float ph = pad * 2f + titleH + UiSkin.P(10f) + bodyH + UiSkin.P(16f) + btnH;
-
-            float margin = UiSkin.P(18f);
-            // 可用高度不够时把内边距压掉一些，别让面板顶出屏幕
-            float maxH = Screen.height - margin * 2f;
-            if (ph > maxH)
+            string wrapped = CjkWrap.Wrap(body,_bStyle,innerW,false);
+            float titleH = _hStyle.CalcHeight(new GUIContent(s.Title),innerW)+Unit(3);
+            float bodyH = _bStyle.CalcHeight(new GUIContent(wrapped),innerW)+Unit(4);
+            float btnH = Unit(compact ? 41 : 47);
+            float header = Unit(compact ? 36 : 42);
+            float fixedH = 2*pad+header+titleH+Unit(18)+btnH;
+            float available = area.height-2*margin;
+            if (_hasHole && !s.PanelCorner)
             {
-                float over = ph - maxH;
-                pad = Mathf.Max(UiSkin.P(10f), pad - over * 0.5f);
-                ph = maxH;
+                float free = Mathf.Max(_hole.y-area.y,area.yMax-_hole.yMax)-2*margin;
+                if (free>=fixedH+Unit(52)) available = Mathf.Min(available,free);
             }
-
-            // ── 定位 ──────────────────────────────────────────────────
-            Rect panel;
-            if (s.PanelCorner)
+            float ph = Mathf.Min(available,fixedH+bodyH);
+            float x = s.PanelCorner && !portrait ? area.x+margin : area.center.x-pw*.5f;
+            float top = area.y+margin, bottom = area.yMax-margin-ph;
+            Rect panel = new Rect(x,bottom,pw,ph);
+            if (onPage)
             {
-                panel = new Rect(margin, Screen.height - ph - margin, pw, ph);
-                if (panel.y < margin)
-                    panel = new Rect(panel.x, margin, pw, ph);
+                panel.x = Mathf.Clamp(page.center.x-pw*.5f,area.x+margin,area.xMax-margin-pw);
+                panel.y = Mathf.Clamp(page.yMax-(s.BottomEdge ? 0 : Unit(80))-ph,top,bottom);
             }
-            else
+            else if (_hasHole && !s.PanelCorner && panel.Overlaps(_hole) &&
+                     (!s.PanelBottom || top+ph<=_hole.y)) panel.y = top;
+            panel.y = Mathf.Clamp(panel.y+(1-t)*Unit(9),top,bottom+margin*.45f);
+            DrawScrim(new Color(.012f,.026f,.065f,.53f));
+            PixelUi.Panel(panel,UiSkin.PanelSolid);
+            float left = panel.x+pad;
+            float headY = panel.y+pad;
+            float skipW = Unit(86);
+            var skipBox = new Rect(panel.xMax-pad-skipW,headY-Unit(7),skipW,Unit(35));
+            _skipStyle.alignment = TextAnchor.MiddleLeft;
+            _skipStyle.normal.textColor = UiSkin.Accent;
+            GUI.Label(new Rect(left,headY,innerW-skipW,Unit(22)),
+                "新手教程   "+(_step+1).ToString("00")+" / "+_steps.Count,_skipStyle);
+            if (GuideButton(skipBox,"跳过教程",false)) { Finish(); return; }
+            float trackY = headY+header-Unit(10);
+            float thick = Mathf.Max(2,Unit(3));
+            PixelUi.Fill(new Rect(left,trackY,innerW,thick),UiSkin.PanelBorder);
+            PixelUi.Fill(new Rect(left,trackY,innerW*(_step+t)/_steps.Count,thick),UiSkin.Accent);
+            GUI.Label(new Rect(left,headY+header,innerW,titleH),s.Title,_hStyle);
+            float ty = headY+header+titleH+Unit(5);
+            float by = panel.yMax-pad-btnH;
+            GuideBody(new Rect(left,ty,innerW,Mathf.Max(1,ph-fixedH)),wrapped,bodyH);
+            bool canBack = _step>0 && !s.NoBack;
+            bool hasPrimary = s.Auto==null || s.Action!=null || _autoWas;
+            float gap = Unit(12);
+            float backW = canBack ? Mathf.Min(innerW*.33f,Unit(122)) : 0;
+            if (canBack && GuideButton(new Rect(left,by,backW,btnH),"上一步",false))
             {
-                var atBottom = new Rect((Screen.width - pw) * 0.5f, Screen.height - ph - margin, pw, ph);
-                var atTop = new Rect((Screen.width - pw) * 0.5f, margin, pw, ph);
-                bool overlaps = _hasHole && atBottom.Overlaps(_hole);
-                bool holeLow = _hasHole && _hole.yMax > Screen.height * 0.62f;
-                panel = (overlaps || holeLow) && !s.PanelBottom ? atTop : atBottom;
-                if (panel.y < margin)
-                    panel = new Rect(panel.x, margin, pw, ph);
+                Back();
+                return;
             }
-
-            // 高亮区让位：整页高亮时面板必然压住其中一段，
-            // 干脆把被压住的那一条从高亮里剪掉 —— 露出来的永远是真界面，不是面板叠着界面
-            if (_hasHole && !s.PanelCorner && panel.Overlaps(_hole))
-            {
-                bool panelOnTop = panel.y < _hole.y + _hole.height * 0.5f;
-                if (panelOnTop)
-                {
-                    float ny = Mathf.Min(_hole.yMax, panel.yMax + UiSkin.P(6f));
-                    float nh = _hole.yMax - ny;
-                    _hole = new Rect(_hole.x, ny, _hole.width, Mathf.Max(0f, nh));
-                }
-                else
-                {
-                    float ny2 = Mathf.Max(_hole.y, panel.y - UiSkin.P(6f));
-                    _hole = new Rect(_hole.x, _hole.y, _hole.width, Mathf.Max(0f, ny2 - _hole.y));
-                }
-                _hasHole = _hole.height > 4f;
-            }
-
-            // 遮罩要按最终的高亮区画，所以挪到让位之后
-            DrawScrim(scrim);
-
-            // 竖屏设置页：底边让开页面底部那行按钮（返回 / 新手教程）
-            if (sitInPage)
-            {
-                // 贴底：面板底边和页面底边齐平。留缝会露出页面底部那行按钮的半截，
-                // 看着像拼接没对齐；压过去又超出页面边框，所以正好齐平。
-                float bottomGap = s.BottomEdge ? 0f : UiSkin.P(80f);
-                float py2 = pageR.yMax - bottomGap - ph;
-                if (py2 < pageR.y + UiSkin.P(8f))
-                    py2 = pageR.y + UiSkin.P(8f);
-                panel = new Rect(pageR.x + (pageR.width - pw) * 0.5f, py2, pw, ph);
-            }
-
-            // 直角矩形：主页按钮、设置项全是直角，面板用圆角会跟界面「两套风格」（用户要求统一）。
-            // 投影也去掉了 —— 暗色主题下大一圈的深色垫会从板底露出来，看着像多了一条黑线。
-            Fill(panel, GlassFill);
-
-            GUI.Label(new Rect(panel.x + pad, panel.y + pad, innerW, titleH), s.Title, _hStyle);
-
-            float ty = panel.y + pad + titleH + UiSkin.P(10f);
-            GUI.Label(new Rect(panel.x + pad, ty, bw, bodyH + UiSkin.P(6f)), wrapped, _bStyle);
-
-            // 按钮：「上一步」在左、主按钮在右；第一步没有上一步。
-            //
-            // 有 Auto 条件的步骤是「要玩家自己动手」的（点开始游戏、退出到主界面、
-            // 把 z 调到 2、切高级键位、点开层次图）—— 这种不给「下一步」：
-            // 给了就能不做事直接跳过，教程会跑到一个还没打开的界面上讲（用户踩过）。
-            // 有 Auto 条件 + 进来时条件就已经满足（老存档 / 重播）→ 给一颗「下一步」当出口，
-            // 否则这一步既不会自动跳、又没有按钮，直接卡住
-            bool alreadyDone = s.Auto != null && _autoWas;
-            bool hasPrimary = s.Auto == null || s.Action != null || alreadyDone;
-            float by = panel.yMax - pad - btnH;
-            float gapBtn = UiSkin.P(16f);
-
-            // 主按钮的宽度要按**文字实际宽度**算：手机上 UiSkin.P(240) 缩完只有一百来像素，
-            // 「看完了，下一步」六个字直接顶出按钮外（截图里那个字跑到框外就是这个）。
-            string primaryLabel = s.Action != null ? (s.ActionLabel ?? "继续") : s.Button;
-            float needW = _btnLabelAlt.CalcSize(new GUIContent(primaryLabel)).x + UiSkin.P(36f);
-
-            float backW = Mathf.Min(UiSkin.P(120f), innerW * 0.36f);
-            float maxPrimary = innerW - (canBack && hasPrimary ? backW + gapBtn : 0f);
-            float mainW = Mathf.Clamp(needW, UiSkin.P(110f),
-                Mathf.Max(UiSkin.P(110f), Mathf.Min(UiSkin.P(260f), maxPrimary)));
-
+            float actionX = left + (canBack ? backW+gap : 0);
+            var action = new Rect(actionX,by,left+innerW-actionX,btnH);
             if (hasPrimary)
             {
-                float totalW = canBack ? mainW + backW + gapBtn : mainW;
-                float bx = panel.x + (pw - totalW) * 0.5f;
-                if (canBack)
+                string label = s.Action!=null ? s.ActionLabel ?? "继续" : s.Button;
+                if (GuideButton(action,label,true))
                 {
-                    if (DrawGhostButton(new Rect(bx, by, backW, btnH), "上一步"))
-                        Back();
-                    bx += backW + gapBtn;
-                }
-
-                bool isAction = s.Action != null;
-                if (DrawActionButton(new Rect(bx, by, mainW, btnH), primaryLabel))
-                {
-                    if (isAction)
-                        s.Action();
-                    else
-                        Advance();
+                    if (s.Action!=null) s.Action();
+                    else Advance();
+                    return;
                 }
             }
-            else
-            {
-                float hintX = panel.x + pad;
-                if (canBack)
-                {
-                    if (DrawGhostButton(new Rect(hintX, by, backW, btnH), "上一步"))
-                        Back();
-                    hintX += backW + gapBtn;
-                }
-                float hintW = Mathf.Max(UiSkin.P(60f), panel.x + pw - pad - hintX);
-                GUI.Label(new Rect(hintX, by, hintW, btnH),
-                    "按提示操作即可继续", _hintStyle);
-            }
-
-            // 右上角：随时可以放弃教程。先垫一层暗底 —— 下面可能是层次图面板，
-            // 白字直接压上去会糊成一片。
-            // 跳过键 + 进度合成一颗小胶囊：之前两块叠一起，又宽又挡页面标题
-            float skipW = UiSkin.P(150f);
-            var skipBox = new Rect(Screen.width - skipW - UiSkin.P(10f), UiSkin.P(8f),
-                skipW, UiSkin.P(38f));
-            Fill(skipBox, new Color(0f, 0f, 0f, 0.46f));
-            var skip = new Rect(skipBox.x + UiSkin.P(10f), skipBox.y,
-                skipBox.width - UiSkin.P(20f), skipBox.height);
-            if (GUI.Button(skip, "跳过教程  " + (_step + 1) + "/" + _steps.Count, _skipStyle))
-                Finish();
-
-            // 挡板：除了高亮那块、说明板、跳过键，其余区域的点击都吃掉
-            UpdateBlockers(_hasHole ? _hole : ZeroRect(), panel, skipBox);
-
+            else GUI.Label(action,"按高亮提示操作",_hintStyle);
+            UpdateBlockers(_hasHole ? _hole : ZeroRect(),panel);
             DrawToast();
         }
+
 
         /// <summary>压暗全屏，只把当前高亮那块留出来（带一圈呼吸的框线）。</summary>
         void DrawScrim(Color scrim)
@@ -1446,9 +1229,18 @@ namespace MinecraftTetris
             Fill(new Rect(0f, hole.y, Mathf.Max(0f, hole.x), hole.height), scrim);
             Fill(new Rect(hole.xMax, hole.y, Mathf.Max(0f, Screen.width - hole.xMax), hole.height), scrim);
 
-            float a = 0.65f + 0.25f * Mathf.Sin(Time.time * 3f);
+            float a = 0.65f + 0.25f * Mathf.Sin(Time.unscaledTime * 3f);
             Color line = new Color(UiSkin.Accent.r, UiSkin.Accent.g, UiSkin.Accent.b, a);
-            float t = UiSkin.P(2.5f);
+            float t = Mathf.Max(2,Unit(2));
+            float arm = Mathf.Min(Unit(17),Mathf.Min(hole.width,hole.height)*.25f);
+            for (int i=0;i<4;i++)
+            {
+                bool right = (i&1)!=0, bottom = i>1;
+                float x = right ? hole.xMax : hole.x;
+                float y = bottom ? hole.yMax : hole.y;
+                Fill(new Rect(right ? x-arm : x,bottom ? y-2*t : y,arm,2*t),UiSkin.Accent);
+                Fill(new Rect(right ? x-2*t : x,bottom ? y-arm : y,2*t,arm),UiSkin.Accent);
+            }
             Fill(new Rect(hole.x, hole.y, hole.width, t), line);
             Fill(new Rect(hole.x, hole.yMax - t, hole.width, t), line);
             Fill(new Rect(hole.x, hole.y, t, hole.height), line);
@@ -1476,36 +1268,17 @@ namespace MinecraftTetris
             if (_toast == null || Time.unscaledTime > _toastUntil)
                 return;
 
-            float w = Mathf.Min(Screen.width * 0.8f, UiSkin.P(520f));
-            float h = UiSkin.P(44f);
+            float w = Mathf.Min(Screen.width * 0.8f, Unit(520f));
+            float h = Unit(44f);
             float a = Mathf.Clamp01((_toastUntil - Time.unscaledTime) / 0.4f);
             var r = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.12f, w, h);
-            RoundedFill(r, new Color(0.06f, 0.08f, 0.11f, 0.82f * a), h * 0.5f);
-            GUI.Label(r, _toast, _toastStyle);
-            if (_toastStyle.normal.textColor.a != a)
-            {
-                Color c = Color.white;
-                c.a = a;
-                _toastStyle.normal.textColor = c;
-            }
+            var previous = GUI.color;
+            GUI.color *= new Color(1,1,1,a);
+            PixelUi.Panel(r,UiSkin.PanelSolid);
+            _toastStyle.normal.textColor = UiSkin.TextPrimary;
+            GUI.Label(r,_toast,_toastStyle);
+            GUI.color = previous;
         }
-
-        /// <summary>次要按钮（上一步）：透明底 + 细边框。</summary>
-        bool DrawGhostButton(Rect r, string label)
-        {
-            Fill(r, UiSkin.Light ? new Color(1f, 1f, 1f, 0.55f) : new Color(1f, 1f, 1f, 0.10f));
-            Color line = new Color(UiSkin.Accent.r, UiSkin.Accent.g, UiSkin.Accent.b, 0.55f);
-            float t = UiSkin.P(1.5f);
-            Fill(new Rect(r.x, r.y, r.width, t), line);
-            Fill(new Rect(r.x, r.yMax - t, r.width, t), line);
-            Fill(new Rect(r.x, r.y, t, r.height), line);
-            Fill(new Rect(r.xMax - t, r.y, t, r.height), line);
-
-            GUI.Label(r, label, UiSkin.Light ? _btnLabel : _btnLabelAlt);
-            return GUI.Button(r, GUIContent.none, GUIStyle.none);
-        }
-
-        // ── 点击挡板 ─────────────────────────────────────────────────
 
         static readonly List<Rect> _blockers = new List<Rect>();
 
