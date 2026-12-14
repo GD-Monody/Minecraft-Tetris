@@ -11,13 +11,13 @@ SRC_PLACE = os.path.join(ROOT, "Assets", "Resources", "Sfx", "Place")
 SRC_UI = os.path.join(ROOT, "Assets", "Resources", "Sfx")
 DST = os.path.join(ROOT, "Logs", "sfx_preview")
 
-GROUPS = [("tap", "放置（高频嗒）")]
+GROUPS = [("tap", "放置（柔和短击）")]
 UIS = [("click", "点击"), ("place_stone", "放置(默认)"), ("break_stone", "石头碎"),
        ("break_wood", "木头碎"), ("break_glass", "玻璃碎"), ("break_gravel", "砾石碎"),
        ("break_sand", "沙碎"), ("tnt_explode1", "爆炸1"), ("tnt_explode2", "爆炸2"),
-       ("tnt_explode3", "爆炸3"), ("tnt_explode4", "爆炸4"), ("fuse", "引信"),
-       ("tnt_fuse", "TNT引信"), ("fizz", "结晶/灭火"), ("levelup", "升级"),
-       ("pickup_xp", "得分")]
+       ("tnt_explode3", "爆炸3"), ("tnt_explode4", "爆炸4"), ("explode", "爆炸"), ("fuse", "引信"),
+       ("tnt_fuse", "TNT引信"), ("fizz", "结晶/灭火"), ("levelup", "多行消除"),
+       ("pickup_xp", "单行消除")]
 
 
 def main():
@@ -69,7 +69,7 @@ function p(f,btn){
 </script></body></html>"""
 
     open(os.path.join(DST, "index.html"), "w", encoding="utf-8").write(page)
-    print("试听页：", DST, "| 音频", len(os.listdir(DST)) - 1, "个")
+    print("试听页：", DST, "| 音频", sum(f.endswith(".ogg") for f in os.listdir(DST)), "个")
 
 
 if __name__ == "__main__":

@@ -1,19 +1,10 @@
-"""程序合成 Substrata 的全部音效（放置音 + 界面音）。
+"""Build current effects via soft_sfx. Legacy presets below support pickup_variants.py."""
+if __name__ == "__main__":
+    import sys
+    from soft_sfx import build
+    build("--ui-only" in sys.argv)
+    raise SystemExit
 
-为什么合成而不是找素材：
-- 281 个放置音如果去 CC0 库里一个个找，光对口味的筛选就要很久，而且风格参差；
-- 方块撞击音本来就是「噪声爆发 + 短促共鸣」，是合成器最擅长的东西；
-- 固定种子可复现，等于「音频版的原创证明」——和方块贴图走同一条路子。
-
-合成三层：
-    瞬态：1~3ms 的极短脉冲，负责「击打感」
-    主体：带通噪声（材质越硬、频带越高） + 低频共鸣（材质越重、频率越低）
-    尾巴：指数衰减，石/木 100ms 级，金属/晶体 400ms 级
-
-用法：
-    py -3 tools/build_sfx.py            # 生成全部
-    py -3 tools/build_sfx.py --ui-only  # 只重做界面音
-"""
 import math
 import os
 import subprocess
@@ -23,16 +14,7 @@ import zlib
 
 import numpy as np
 
-# 放置音最终采用钢琴风格（见 tools/sfx_piano.py 的对比实验）。直接复用它的合成函数，
-# 避免两套参数各改一遍走样。
-import sys as _sys
-_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sfx_piano import make as piano_make, NOTES as PIANO_NOTES, piano as piano_note
-
-# 放置音最终采用钢琴风格（见 tools/sfx_piano.py 的对比实验）。直接复用它的合成函数，
-# 避免两套参数各改一遍走样。
-import sys as _sys
-_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Legacy comparison tools use these preset helpers when importing this module.
 from sfx_piano import make as piano_make, NOTES as PIANO_NOTES, piano as piano_note
 
 SR = 44100
@@ -483,15 +465,3 @@ def build_ui():
         to_ogg(wav, os.path.join(OUT, "%s.ogg" % name))
         n_made += 1
     print("界面音 %d 个" % n_made)
-
-
-if __name__ == "__main__":
-    ui_only = "--ui-only" in sys.argv
-    if not ui_only:
-        build_place()
-    build_ui()
-    if os.path.isdir(TMP):
-        for f in os.listdir(TMP):
-            os.remove(os.path.join(TMP, f))
-        os.rmdir(TMP)
-    print("DONE")

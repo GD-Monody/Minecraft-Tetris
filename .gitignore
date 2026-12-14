@@ -99,3 +99,6 @@ BuildInstaller/
 
 # 作业用产品配图（非本项目素材，仅本地报告引用）
 作业配图/
+
+# Python tooling
+__pycache__/

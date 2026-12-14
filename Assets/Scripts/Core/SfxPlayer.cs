@@ -113,6 +113,17 @@ namespace MinecraftTetris
             return Resources.Load<AudioClip>(path);
         }
 
+        // Coalesce simultaneous reactions and leave space for the music during chains.
+        float _lastBlast = -1, _lastGlass = -1, _lastFizz = -1, _lastFuse = -1;
+
+        static bool Ready(ref float last, float gap)
+        {
+            float now = Time.unscaledTime;
+            if (now-last < gap) return false;
+            last = now;
+            return true;
+        }
+
         void Play(AudioClip clip, float volume, float pitch)
         {
             if (clip == null || !Enabled || _voices == null)
@@ -121,7 +132,11 @@ namespace MinecraftTetris
             AudioSource source = _voices[_nextVoice];
             _nextVoice = (_nextVoice + 1) % _voices.Length;
             source.pitch = pitch;
-            source.PlayOneShot(clip, Mathf.Clamp01(Volume * volume));
+            int active = 0;
+            foreach (var voice in _voices)
+                if (voice.isPlaying) active++;
+            float gain = 1f / Mathf.Sqrt(1f + .38f * active);
+            source.PlayOneShot(clip, Mathf.Clamp01(Volume * volume * gain));
         }
 
         void Play(AudioClip clip)
@@ -189,6 +204,7 @@ namespace MinecraftTetris
         /// <summary>水浇到岩浆上结晶时的嘶声（MC 的 random.fizz）。素材缺的时候退回石头音。</summary>
         public void PlayFizz()
         {
+            if (!Ready(ref _lastFizz, .1f)) return;
             if (_fizz != null)
                 Play(_fizz);
             else
@@ -198,6 +214,7 @@ namespace MinecraftTetris
         /// <summary>玻璃被压碎。素材缺的时候退回石头音，别让这一下没声音。</summary>
         public void PlayGlassBreak()
         {
+            if (!Ready(ref _lastGlass, .065f)) return;
             if (_glassBreak != null)
                 Play(_glassBreak, 0.85f, 1f + Random.Range(-0.06f, 0.06f));
             else
@@ -207,6 +224,7 @@ namespace MinecraftTetris
         /// <summary>TNT 被点着：引信「嘶——」。</summary>
         public void PlayFuse()
         {
+            if (!Ready(ref _lastFuse, .12f)) return;
             if (_fuse != null)
                 Play(_fuse, 0.9f, 1f + Random.Range(-0.03f, 0.03f));
         }
@@ -214,6 +232,7 @@ namespace MinecraftTetris
         /// <summary>爆炸。原版 random.explode1~4 随机一个，音高也抖一点。</summary>
         public void PlayExplode()
         {
+            if (!Ready(ref _lastBlast, .085f)) return;
             if (_explode == null || _explode.Length == 0)
                 return;
 
